@@ -111,6 +111,22 @@ def _build_llm_services() -> list:
                 settings=OpenRouterLLMService.Settings(model=LLM_MODEL, max_tokens=LLM_MAX_TOKENS, temperature=0.35),
             )
         )
+        if LLM_FALLBACK:
+            fallback_or_model = (
+                "google/gemini-2.5-flash"
+                if "flash-lite" in LLM_MODEL.lower()
+                else "google/gemini-2.5-flash-lite"
+            )
+            services.append(
+                OpenRouterLLMService(
+                    api_key=OPENROUTER_API_KEY,
+                    settings=OpenRouterLLMService.Settings(
+                        model=fallback_or_model,
+                        max_tokens=LLM_MAX_TOKENS,
+                        temperature=0.35,
+                    ),
+                )
+            )
     if GROQ_API_KEY and (not services or LLM_FALLBACK or LLM_PROVIDER == "groq"):
         groq_svc = GroqLLMService(
             api_key=GROQ_API_KEY,
