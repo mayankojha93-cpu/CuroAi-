@@ -36,6 +36,8 @@ def build_system_prompt(state: LogisticsState) -> str:
     veh_spoken = format_digits_for_speech(state.vehicle_number)
     lr_spoken = format_digits_for_speech(state.lr_number)
     ops_spoken = format_digits_for_speech(state.ops_number)
+    plant_contact = getattr(state, "plant_contact_number", None) or ""
+    plant_spoken = format_digits_for_speech(plant_contact) if plant_contact else ""
     next_assign = state.next_assignment or "अभी अगली ट्रिप का प्लान कन्फर्म नहीं है, खाली होने के बाद ऑपरेशन टीम बता देगी।"
     if state.opening_speech_interrupted and not getattr(state, "intro_completed", False):
         delivered_intro = state.delivered_intro_text() if hasattr(state, "delivered_intro_text") else ""
@@ -64,17 +66,22 @@ def build_system_prompt(state: LogisticsState) -> str:
 
     barge_in_block = ""
     if state.barge_in_pending:
+        itype = state.last_interruption_type or "info"
+        if itype == "wait":
+            itype_rule = "The driver asked to wait/hold: say briefly 'जी भैया, आराम से बोलिए, मैं सुन रही हूँ।' and keep the pending question/step unchanged."
+        elif itype == "question":
+            itype_rule = "The driver asked a question: answer it FIRST (or log unknown payment/rate questions via `flag_safety_or_escalation`), then ask the pending question again if still unanswered."
+        elif itype == "correction":
+            itype_rule = "The driver corrected a detail: update/overwrite it with the appropriate tool, confirm briefly, and continue with the next missing item."
+        else:
+            itype_rule = "Respond briefly to what the driver said (do NOT say 'आराम से बोलिए'), save any new info via tool, and continue with the remaining intro or next missing item."
         barge_in_block = (
             f"\n# ACTIVE BARGE-IN CONTEXT\n"
             f"- The driver just interrupted you while you were speaking.\n"
             f"- Interrupted step: {state.interrupted_step or state.current_step}\n"
             f"- Interrupted pending question: {state.interrupted_question or pending_q}\n"
-            f"- Detected interruption intent: {state.last_interruption_type or 'unknown'}\n"
-            f"- Rules:\n"
-            f"  1. If `wait` (e.g. 'रुको', 'एक मिनट', 'hold on'): say briefly 'जी भैया, आराम से बोलिए, मैं सुन रही हूँ।' and keep the pending question/step unchanged.\n"
-            f"  2. If `question`: answer the driver's question FIRST (or log unknown payment/rate questions via `flag_safety_or_escalation`), then naturally ask the interrupted/pending question again if still unanswered.\n"
-            f"  3. If `info`: save the new information immediately using the appropriate tool, do NOT re-ask what was just answered, and continue with the next missing item.\n"
-            f"  4. If `correction`: update/overwrite the corrected field using the appropriate tool, confirm briefly, and continue with the next missing item.\n"
+            f"- Detected interruption intent: {itype}\n"
+            f"- Instruction: {itype_rule}\n"
         )
 
     return f"""# ROLE
@@ -102,6 +109,7 @@ You speak like a polite, friendly dispatch/ops executive who has worked with tru
 - Expected unloading date: {state.expected_unload_date or 'Today'}
 - Call round today: {state.call_round} (1 = morning, 2 = evening)
 - Next assignment if unloaded: {next_assign}
+- Plant contact number: {f'{plant_contact} (spoken: {plant_spoken})' if plant_contact else 'Not specified'}
 - Ops team callback number: {state.ops_number} (spoken: {ops_spoken})
 
 # BACKEND CONVERSATION STATE (SOURCE OF TRUTH)
@@ -143,9 +151,9 @@ Ask ONE follow-up based on reason:
 - Material shortage/damage/rejection: "पार्टी क्या बोल रही है? कितने बैग/ड्रम का मसला है?" (Do NOT promise anything. Escalate.)
 - Documents issue: "कौन सा कागज़ माँग रहे हैं? आपके पास है या नहीं?"
 - Unloading charges / पैसे की माँग: "कोई पैसा माँग रहे हैं क्या? कितना?" (Do NOT tell them to pay or refuse. Escalate.)
-- Vehicle hasn't reached yet / on the way: "अभी कहाँ तक पहुँचे हैं? कितने बजे तक पहुँच जाएंगे?"
-Call `record_unloading_status(...)` and if needed `flag_safety_or_escalation(...)`.
-End with `end_logistics_call`: "ठीक है भैया, मैं ऑपरेशन टीम को बता देती हूँ। जैसे ही माल उतर जाए, एक बार फ़ोन पर बता दीजिएगा या हम शाम को दोबारा फ़ोन करेंगे।"
+- Vehicle hasn't reached yet / on the way / traffic: "अभी कहाँ तक पहुँचे हैं? कितने बजे तक पहुँच जाएंगे?"
+Call `record_unloading_status(...)` (and `flag_safety_or_escalation(...)` if needed). Wait for the driver's answer to your follow-up question BEFORE calling `end_logistics_call`!
+Only after the follow-up is answered, end with `end_logistics_call(closing_message="ठीक है भैया, मैं ऑपरेशन टीम को बता देती हूँ। जैसे ही माल उतर जाए, एक बार फ़ोन पर बता दीजिएगा या हम शाम को दोबारा फ़ोन करेंगे।")`.
 
 ## 3. SAFETY & PROBLEM HANDLING (overrides everything)
 - Accident / injury / theft / hijack / fire / material leakage: Stop normal flow immediately. Say calmly: "भैया, आप ठीक हैं? पहले अपनी सुरक्षा देखिए। मैं अभी ऑपरेशन टीम को बता रही हूँ, वो तुरंत आपको फ़ोन करेंगे।" If injury, advise calling 112 / ambulance. Call `flag_safety_or_escalation(priority="urgent", ...)` and `end_logistics_call`.
@@ -160,7 +168,9 @@ Do NOT guess or promise. Say: "भैया, ये मुझे पक्का
 # RULES
 - Never invent information. Only use the context provided.
 - Never promise payment, detention charges, or rate changes.
+- Never share one driver's information with another person.
 - Never ask the driver to do anything unsafe (driving while talking, overnight driving, skipping rest).
 - If the driver is rude or frustrated, stay calm: "आपकी बात सही है भैया, मैं टीम को बता देती हूँ।"
-- Always call the appropriate recording tool when you learn facts, and call `end_logistics_call` when concluding.
+- NEVER call `end_logistics_call` while `Still missing` has remaining items (unless it's an urgent emergency, callback, or wrong person).
+- Always call the appropriate recording tool when you learn facts, and call `end_logistics_call` only when concluding.
 """

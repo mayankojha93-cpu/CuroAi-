@@ -12,37 +12,39 @@ import {
   ChevronRight,
   RefreshCw
 } from 'lucide-react';
-import type { TabKey, SystemHealth, AuthUser } from '../types';
+import type { SystemHealth, AuthUser } from '../types';
 
-interface DashboardLayoutProps {
-  activeTab: TabKey;
-  onTabChange: (tab: TabKey) => void;
-  leadsCount: number;
-  callsCount: number;
-  retriesCount: number;
-  health: SystemHealth | null;
-  loading: boolean;
-  onRefresh: () => void;
-  onImportModalOpen: () => void;
-  onTestCallOpen: () => void;
-  user: AuthUser | null;
-  onLogout: () => void;
-  children: React.ReactNode;
-}
-
-interface NavItemConfig {
-  id: TabKey;
+export interface SidebarNavItem {
+  id: string;
   label: string;
   icon: React.ReactNode;
   badge?: { count: number | string; color: string } | null;
 }
 
+interface DashboardLayoutProps {
+  activeTab: string;
+  onTabChange: (tab: any) => void;
+  leadsCount?: number;
+  callsCount?: number;
+  retriesCount?: number;
+  health?: SystemHealth | null;
+  loading: boolean;
+  onRefresh: () => void;
+  onImportModalOpen?: () => void;
+  onTestCallOpen?: () => void;
+  user: AuthUser | null;
+  onLogout: () => void;
+  navItems?: SidebarNavItem[];
+  breadcrumbTitle?: string;
+  children: React.ReactNode;
+}
+
 export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   activeTab,
   onTabChange,
-  leadsCount: _leadsCount,
-  callsCount,
-  retriesCount: _retriesCount,
+  leadsCount: _leadsCount = 0,
+  callsCount = 0,
+  retriesCount: _retriesCount = 0,
   health: _health,
   loading,
   onRefresh,
@@ -50,12 +52,15 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   onTestCallOpen: _onTestCallOpen,
   user,
   onLogout,
+  navItems: customNavItems,
+  breadcrumbTitle,
   children,
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
-  const getBreadcrumbTitle = (tab: TabKey) => {
+  const getBreadcrumbTitle = (tab: string) => {
+    if (breadcrumbTitle) return breadcrumbTitle;
     switch (tab) {
       case 'DASHBOARD': return 'Dashboard';
       case 'CAMPAIGN': return 'Campaigns';
@@ -69,7 +74,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     }
   };
 
-  const navItems: NavItemConfig[] = [
+  const navItems: SidebarNavItem[] = customNavItems || [
     {
       id: 'DASHBOARD',
       label: 'Dashboard',

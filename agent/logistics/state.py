@@ -60,6 +60,7 @@ class LogisticsState:
         expected_unload_date: Optional[str] = None,
         call_round: int = 1,
         next_assignment: Optional[str] = None,
+        plant_contact_number: Optional[str] = None,
         ops_number: str = "9800011122",
     ):
         self.call_id = call_id
@@ -75,6 +76,7 @@ class LogisticsState:
         self.expected_unload_date = expected_unload_date
         self.call_round = 2 if call_round == 2 else 1
         self.next_assignment = next_assignment
+        self.plant_contact_number = (plant_contact_number or "").strip() or None
         self.ops_number = ops_number or "9800011122"
 
         # Runtime flags

@@ -147,9 +147,22 @@ class LogisticsTools:
         Args:
             closing_message: Final polite Hindi sentence to speak before hanging up.
         """
+        if (
+            self.state.call_status not in ("busy_callback", "wrong_person", "no_answer")
+            and self.state.priority != "urgent"
+            and self.state.escalate_to_human != "yes"
+        ):
+            missing = self.state.missing_fields()
+            if missing:
+                logger.warning(f"🛑 end_logistics_call rejected: still missing {missing}")
+                return (
+                    f"REJECTED: Do NOT end the call yet! Still missing: {', '.join(missing)}. "
+                    "Ask the next missing question politely in simple Hindi now."
+                )
         self.state.closing_spoken = True
-        if closing_message and self.say_cb:
-            await self.say_cb(closing_message.strip())
+        msg = (closing_message or "").strip() or "ठीक है भैया, मैं ऑपरेशन टीम को बता देती हूँ। धन्यवाद, सुरक्षित चलाइएगा।"
+        if self.say_cb and msg != (self.state.last_bot_utterance or "").strip():
+            await self.say_cb(msg)
         if self.hangup_cb:
             await self.hangup_cb()
         return "Call ending."

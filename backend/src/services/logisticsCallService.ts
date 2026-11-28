@@ -353,18 +353,16 @@ export class LogisticsCallService {
       `UPDATE calls
        SET status = $1,
            call_status = $1,
-           outcome = $2,
-           final_disposition = $2,
-           transcript = COALESCE($3::jsonb, transcript),
-           duration_seconds = COALESCE($4, duration_seconds),
-           median_latency_ms = COALESCE($5, median_latency_ms),
-           recording_url = COALESCE($6, recording_url),
-           failure_reason = COALESCE($7, failure_reason),
+           transcript = COALESCE($2::jsonb, transcript),
+           duration_seconds = COALESCE($3, duration_seconds),
+           median_latency_ms = COALESCE($4, median_latency_ms),
+           recording_url = COALESCE($5, recording_url),
+           recording_download_status = CASE WHEN $5 IS NOT NULL THEN 'done' ELSE recording_download_status END,
+           failure_reason = COALESCE($6, failure_reason),
            ended_at = COALESCE(ended_at, NOW())
-       WHERE id = $8`,
+       WHERE id = $7`,
       [
         finalStatus,
-        disposition,
         input.transcript ? JSON.stringify(input.transcript) : null,
         input.duration_seconds ?? null,
         input.median_latency_ms ?? null,
@@ -405,7 +403,8 @@ export class LogisticsCallService {
               lo.issue_details, lo.money_demanded_amount,
               lo.next_assignment_communicated, lo.driver_accepted_next_assignment,
               lo.driver_departure_eta, lo.priority, lo.escalate_to_human,
-              lo.driver_questions_for_ops, lo.summary_in_english, lo.raw_json
+              lo.driver_questions_for_ops, lo.summary_in_english, lo.raw_json,
+              COALESCE(c.transcript, lo.transcript, '[]'::jsonb) as transcript
        FROM calls c
        LEFT JOIN logistics_trips t ON c.logistics_trip_id = t.id
        LEFT JOIN logistics_call_outcomes lo ON lo.call_id = c.id
