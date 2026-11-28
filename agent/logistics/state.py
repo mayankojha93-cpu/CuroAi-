@@ -33,7 +33,13 @@ class SilenceGuard:
         if caller_activity_at > self.last_prompt_at and self.last_prompt_at > 0.0:
             self.prompts = 0
 
-        if (now - ref) < self.prompt_seconds:
+        # If the caller spoke after the bot's last utterance, give the LLM / failover extra time before prompting
+        effective_wait = (
+            self.prompt_seconds + 6.0
+            if (caller_activity_at > agent_speech_end_at and caller_activity_at > self.last_prompt_at)
+            else self.prompt_seconds
+        )
+        if (now - ref) < effective_wait:
             return None
 
         if self.prompts >= self.max_prompts:
