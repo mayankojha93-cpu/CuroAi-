@@ -108,15 +108,13 @@ def _build_llm_services() -> list:
         services.append(
             OpenRouterLLMService(
                 api_key=OPENROUTER_API_KEY,
-                model=LLM_MODEL,
-                params=OpenRouterLLMService.InputParams(max_tokens=LLM_MAX_TOKENS, temperature=0.35),
+                settings=OpenRouterLLMService.Settings(model=LLM_MODEL, max_tokens=LLM_MAX_TOKENS, temperature=0.35),
             )
         )
     if GROQ_API_KEY and (not services or LLM_FALLBACK or LLM_PROVIDER == "groq"):
         groq_svc = GroqLLMService(
             api_key=GROQ_API_KEY,
-            model=GROQ_MODEL,
-            params=GroqLLMService.InputParams(max_tokens=LLM_MAX_TOKENS, temperature=0.35),
+            settings=GroqLLMService.Settings(model=GROQ_MODEL, max_tokens=LLM_MAX_TOKENS, temperature=0.35),
         )
         if LLM_PROVIDER == "groq":
             services.insert(0, groq_svc)
@@ -126,8 +124,7 @@ def _build_llm_services() -> list:
         services.append(
             OpenRouterLLMService(
                 api_key=OPENROUTER_API_KEY,
-                model=LLM_MODEL,
-                params=OpenRouterLLMService.InputParams(max_tokens=LLM_MAX_TOKENS, temperature=0.35),
+                settings=OpenRouterLLMService.Settings(model=LLM_MODEL, max_tokens=LLM_MAX_TOKENS, temperature=0.35),
             )
         )
     if not services:
@@ -322,6 +319,7 @@ async def _run_logistics_pipeline(
         expected_unload_date=trip_obj.get("expected_unload_date") or metadata.get("expectedUnloadDate"),
         call_round=int(trip_obj.get("current_call_round") or call_obj.get("attempt_number") or 1),
         next_assignment=trip_obj.get("next_assignment") or metadata.get("nextAssignment"),
+        plant_contact_number=trip_obj.get("plant_contact_number") or metadata.get("plantContactNumber"),
         ops_number=trip_obj.get("ops_number") or metadata.get("opsNumber") or "9800011122",
     )
     holder["state"] = state
@@ -350,15 +348,14 @@ async def _run_logistics_pipeline(
     async with aiohttp.ClientSession() as aiohttp_session:
         vad = VADProcessor(
             vad_analyzer=SileroVADAnalyzer(
-                params=VADParams(confidence=VAD_CONFIDENCE, min_silence_secs=VAD_MIN_SILENCE)
+                params=VADParams(confidence=VAD_CONFIDENCE, stop_secs=VAD_MIN_SILENCE)
             )
         )
         stt = SonioxSTTService(
             api_key=SONIOX_API_KEY,
-            model=SONIOX_MODEL,
-            sample_rate=PIPELINE_IN_SAMPLE_RATE,
-            params=SonioxSTTService.InputParams(
-                language_hints=[l.strip() for l in STT_LANGUAGE.split(",") if l.strip()],
+            settings=SonioxSTTService.Settings(
+                model=SONIOX_MODEL,
+                language_hints=[Language(l.strip()) for l in STT_LANGUAGE.split(",") if l.strip()],
                 enable_language_identification=True,
             ),
         )
@@ -380,7 +377,7 @@ async def _run_logistics_pipeline(
         injector = SpeechInjector()
 
         async def _on_intro_completed():
-            if state.closing_spoken or state.hangup_started or state.unloaded != "unknown":
+            if state.closing_spoken or state.hangup_started or state.unloaded != "unknown" or state.call_round == 2:
                 return
             q = f"भैया, माल उतर गया क्या? {state.consignee or 'पार्टी'} पर गाड़ी खाली हो गई?"
             state.pending_question = q

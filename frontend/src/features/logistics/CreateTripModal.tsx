@@ -30,6 +30,56 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({ isOpen, onClos
 
   if (!isOpen) return null;
 
+  const inputStyle: React.CSSProperties = {
+    width: '100%',
+    background: '#070A12',
+    border: '1px solid rgba(255, 255, 255, 0.09)',
+    borderRadius: 8,
+    color: '#FFFFFF',
+    fontSize: '0.88rem',
+    padding: '9px 12px',
+    outline: 'none',
+    boxSizing: 'border-box',
+  };
+
+  const labelStyle: React.CSSProperties = {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 6,
+    fontSize: '0.8rem',
+    color: '#94A3B8',
+    fontWeight: 600,
+  };
+
+  const primaryBtnStyle: React.CSSProperties = {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 6,
+    background: '#2563EB',
+    border: '1px solid rgba(59, 130, 246, 0.4)',
+    color: '#FFFFFF',
+    padding: '9px 16px',
+    borderRadius: 8,
+    fontSize: '0.84rem',
+    fontWeight: 600,
+    cursor: 'pointer',
+    boxShadow: '0 4px 14px rgba(37, 99, 235, 0.3)',
+  };
+
+  const secondaryBtnStyle: React.CSSProperties = {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 6,
+    background: 'rgba(255, 255, 255, 0.04)',
+    border: '1px solid rgba(255, 255, 255, 0.1)',
+    color: '#E2E8F0',
+    padding: '9px 16px',
+    borderRadius: 8,
+    fontSize: '0.84rem',
+    fontWeight: 600,
+    cursor: 'pointer',
+  };
+
   const handleSubmit = async (callNow: boolean) => {
     setError(null);
     if (!form.driver_name.trim() || !form.driver_phone.trim() || !form.vehicle_number.trim() || !form.lr_number.trim()) {
@@ -72,61 +122,61 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({ isOpen, onClos
           </div>
         )}
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-          <label style={{ fontSize: 13 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+          <label style={labelStyle}>
             Driver Name *
-            <input className="input" value={form.driver_name} onChange={(e) => setForm({ ...form, driver_name: e.target.value })} placeholder="e.g. Ramesh" />
+            <input style={inputStyle} value={form.driver_name} onChange={(e) => setForm({ ...form, driver_name: e.target.value })} placeholder="e.g. Ramesh" />
           </label>
-          <label style={{ fontSize: 13 }}>
+          <label style={labelStyle}>
             Driver Phone *
-            <input className="input" value={form.driver_phone} onChange={(e) => setForm({ ...form, driver_phone: e.target.value })} placeholder="+919811122233" />
+            <input style={inputStyle} value={form.driver_phone} onChange={(e) => setForm({ ...form, driver_phone: e.target.value })} placeholder="+919811122233" />
           </label>
-          <label style={{ fontSize: 13 }}>
+          <label style={labelStyle}>
             Vehicle Number *
-            <input className="input" value={form.vehicle_number} onChange={(e) => setForm({ ...form, vehicle_number: e.target.value })} placeholder="RJ14GA4521" />
+            <input style={inputStyle} value={form.vehicle_number} onChange={(e) => setForm({ ...form, vehicle_number: e.target.value })} placeholder="RJ14GA4521" />
           </label>
-          <label style={{ fontSize: 13 }}>
+          <label style={labelStyle}>
             LR / Trip Number *
-            <input className="input" value={form.lr_number} onChange={(e) => setForm({ ...form, lr_number: e.target.value })} placeholder="LR-88421" />
+            <input style={inputStyle} value={form.lr_number} onChange={(e) => setForm({ ...form, lr_number: e.target.value })} placeholder="LR-88421" />
           </label>
-          <label style={{ fontSize: 13 }}>
+          <label style={labelStyle}>
             Loaded From (Origin)
-            <input className="input" value={form.origin} onChange={(e) => setForm({ ...form, origin: e.target.value })} />
+            <input style={inputStyle} value={form.origin} onChange={(e) => setForm({ ...form, origin: e.target.value })} />
           </label>
-          <label style={{ fontSize: 13 }}>
+          <label style={labelStyle}>
             Delivery Destination
-            <input className="input" value={form.destination} onChange={(e) => setForm({ ...form, destination: e.target.value })} placeholder="Ahmedabad" />
+            <input style={inputStyle} value={form.destination} onChange={(e) => setForm({ ...form, destination: e.target.value })} placeholder="Ahmedabad" />
           </label>
-          <label style={{ fontSize: 13 }}>
+          <label style={labelStyle}>
             Consignee (Party)
-            <input className="input" value={form.consignee} onChange={(e) => setForm({ ...form, consignee: e.target.value })} placeholder="Shreeji Chemicals" />
+            <input style={inputStyle} value={form.consignee} onChange={(e) => setForm({ ...form, consignee: e.target.value })} placeholder="Shreeji Chemicals" />
           </label>
-          <label style={{ fontSize: 13 }}>
+          <label style={labelStyle}>
             Material
-            <input className="input" value={form.material} onChange={(e) => setForm({ ...form, material: e.target.value })} />
+            <input style={inputStyle} value={form.material} onChange={(e) => setForm({ ...form, material: e.target.value })} />
           </label>
-          <label style={{ fontSize: 13 }}>
+          <label style={labelStyle}>
             Expected Unload Date
-            <input className="input" type="date" value={form.expected_unload_date} onChange={(e) => setForm({ ...form, expected_unload_date: e.target.value })} />
+            <input style={inputStyle} type="date" value={form.expected_unload_date} onChange={(e) => setForm({ ...form, expected_unload_date: e.target.value })} />
           </label>
-          <label style={{ fontSize: 13 }}>
+          <label style={labelStyle}>
             Call Round Today
-            <select className="input" value={form.current_call_round} onChange={(e) => setForm({ ...form, current_call_round: Number(e.target.value) })}>
+            <select style={inputStyle} value={form.current_call_round} onChange={(e) => setForm({ ...form, current_call_round: Number(e.target.value) })}>
               <option value={1}>Round 1 (Morning)</option>
               <option value={2}>Round 2 (Evening)</option>
             </select>
           </label>
-          <label style={{ fontSize: 13 }}>
+          <label style={labelStyle}>
             Plant Contact Number
-            <input className="input" value={form.plant_contact_number} onChange={(e) => setForm({ ...form, plant_contact_number: e.target.value })} placeholder="9811100022" />
+            <input style={inputStyle} value={form.plant_contact_number} onChange={(e) => setForm({ ...form, plant_contact_number: e.target.value })} placeholder="9811100022" />
           </label>
-          <label style={{ fontSize: 13 }}>
+          <label style={labelStyle}>
             Ops Callback Number
-            <input className="input" value={form.ops_number} onChange={(e) => setForm({ ...form, ops_number: e.target.value })} />
+            <input style={inputStyle} value={form.ops_number} onChange={(e) => setForm({ ...form, ops_number: e.target.value })} />
           </label>
-          <label style={{ fontSize: 13 }}>
+          <label style={labelStyle}>
             TTS Provider
-            <select className="input" value={form.tts_provider || 'sarvam'} onChange={(e) => setForm({ ...form, tts_provider: e.target.value })}>
+            <select style={inputStyle} value={form.tts_provider || 'sarvam'} onChange={(e) => setForm({ ...form, tts_provider: e.target.value })}>
               <option value="sarvam">Sarvam AI (Default)</option>
               <option value="elevenlabs">ElevenLabs</option>
               <option value="smallest">Smallest AI</option>
@@ -136,10 +186,10 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({ isOpen, onClos
           </label>
         </div>
 
-        <label style={{ display: 'block', fontSize: 13, marginTop: 12 }}>
+        <label style={{ ...labelStyle, marginTop: 14 }}>
           Next Assignment (if unloaded)
           <textarea
-            className="input"
+            style={{ ...inputStyle, resize: 'vertical', minHeight: 72 }}
             rows={3}
             value={form.next_assignment}
             onChange={(e) => setForm({ ...form, next_assignment: e.target.value })}
@@ -147,12 +197,12 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({ isOpen, onClos
           />
         </label>
 
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 18 }}>
-          <button className="btn btn-secondary" onClick={onClose} disabled={submitting}>Cancel</button>
-          <button className="btn btn-secondary" onClick={() => handleSubmit(false)} disabled={submitting}>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 20 }}>
+          <button style={secondaryBtnStyle} onClick={onClose} disabled={submitting}>Cancel</button>
+          <button style={secondaryBtnStyle} onClick={() => handleSubmit(false)} disabled={submitting}>
             Save Trip Only
           </button>
-          <button className="btn btn-primary" onClick={() => handleSubmit(true)} disabled={submitting} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <button style={primaryBtnStyle} onClick={() => handleSubmit(true)} disabled={submitting}>
             <PhoneCall size={15} />
             {submitting ? 'Dialing...' : 'Save & Call Driver'}
           </button>
