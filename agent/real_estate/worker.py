@@ -25,6 +25,7 @@ from pipecat.services.soniox.stt import SonioxSTTService
 from pipecat.processors.aggregators.llm_response_universal import LLMUserAggregatorParams
 from pipecat.transcriptions.language import Language
 from pipecat.transports.base_transport import BaseTransport
+from pipecat.turns.user_start import VADUserTurnStartStrategy
 from pipecat.turns.user_stop import SpeechTimeoutUserTurnStopStrategy
 from pipecat.turns.user_turn_strategies import UserTurnStrategies
 
@@ -39,6 +40,7 @@ from .agent import (  # noqa: F401  (re-exported helpers used by the disposition
 )
 from .config import (
     AGENT_PERSONA_NAME,
+    BACKCHANNEL_IGNORE_WINDOW,
     BACKEND_URL,
     DEFAULT_LANGUAGE,
     GROQ_API_KEY,
@@ -74,6 +76,7 @@ from .config import (
     logger,
 )
 from .pipecat_adapter import (
+    BackchannelAwareUserTurnStartStrategy,
     LLMOutputGuard,
     PipecatSession,
     PlayoutTracker,
@@ -577,7 +580,16 @@ async def _run_real_estate_pipeline(
             context,
             user_params=LLMUserAggregatorParams(
                 user_turn_strategies=UserTurnStrategies(
-                    stop=[SpeechTimeoutUserTurnStopStrategy(user_speech_timeout=USER_SPEECH_TIMEOUT)]
+                    start=[
+                        VADUserTurnStartStrategy(enable_interruptions=False),
+                        BackchannelAwareUserTurnStartStrategy(
+                            min_words=2,
+                            backchannel_window=BACKCHANNEL_IGNORE_WINDOW,
+                            state=state,
+                            use_interim=True,
+                        ),
+                    ],
+                    stop=[SpeechTimeoutUserTurnStopStrategy(user_speech_timeout=USER_SPEECH_TIMEOUT)],
                 ),
             ),
         )

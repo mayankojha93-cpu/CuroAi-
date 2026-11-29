@@ -28,6 +28,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 from pipecat.adapters.llm.schemas.function_schema import FunctionSchema
 from pipecat.adapters.llm.schemas.tools_schema import ToolsSchema
+from pipecat.turns.user_start import MinWordsUserTurnStartStrategy
 from pipecat.frames.frames import (
     BotStartedSpeakingFrame,
     BotStoppedSpeakingFrame,
@@ -351,6 +352,83 @@ class LLMOutputGuard(FrameProcessor):
         return prep_for_tts(clean)
 
 
+_UNFINISHED_TAIL_WORDS = {
+    "aur", "and", "ya", "or", "par", "but", "so", "toh", "matlab", "actually",
+    "uh", "um", "umm", "hmm", "hm", "er", "around", "lagbhag", "karib",
+    "crore", "lakh", "lakhs", "thousand", "hazaar", "hazar",
+    "और", "या", "पर", "लेकिन", "तो", "मतलब", "लगभग", "करोड़", "लाख", "हज़ार",
+}
+
+
+def _looks_unfinished(text: str) -> bool:
+    """Return True when a caller utterance looks paused mid-thought (e.g. '2 BHK... aur...', '1 crore...')."""
+    s = (text or "").strip()
+    if not s:
+        return False
+    if s.endswith(("...", "…", ",", "-", "—")):
+        return True
+    words = [w.strip(".,?!;:-।॥\"'").lower() for w in s.split() if w.strip(".,?!;:-।॥\"'")]
+    if not words:
+        return False
+    return words[-1] in _UNFINISHED_TAIL_WORDS
+
+
+def _is_bot_echo(text: str, state: Optional[RealEstateState]) -> bool:
+    """Detect when the bot's own TTS audio leaks back over the 8 kHz phone line and gets transcribed as user speech."""
+    if not state or not text:
+        return False
+    bot_text = " ".join(
+        part for part in [state.last_bot_utterance, " ".join(state.intro_sentences or [])] if part
+    ).strip()
+    if not bot_text:
+        return False
+    # Only treat as echo while bot is speaking or within 0.5s after bot stopped speaking
+    recently_spoke = state.last_agent_speech_end > 0 and (time.time() - state.last_agent_speech_end) < 0.5
+    if not (state.opening_speech_active or recently_spoke or state.last_agent_speech_end == 0.0):
+        return False
+    u_words = [w.strip(".,?!;:-।॥\"'").lower() for w in text.split() if w.strip(".,?!;:-।॥\"'")]
+    if not u_words:
+        return False
+    b_words = {w.strip(".,?!;:-।॥\"'").lower() for w in bot_text.split() if w.strip(".,?!;:-।॥\"'")}
+    overlap = sum(1 for w in u_words if w in b_words)
+    return (overlap / len(u_words)) >= 0.75
+
+
+class BackchannelAwareUserTurnStartStrategy(MinWordsUserTurnStartStrategy):
+    """Requires >= min_words non-backchannel, non-echo words to interrupt the bot while it is speaking."""
+
+    def __init__(
+        self,
+        *,
+        min_words: int = 2,
+        backchannel_window: float = 0.6,
+        state: Optional[RealEstateState] = None,
+        use_interim: bool = True,
+        **kwargs,
+    ):
+        super().__init__(min_words=min_words, use_interim=use_interim, **kwargs)
+        self._backchannel_window = backchannel_window
+        self._state = state
+        self._bot_started_at = 0.0
+
+    async def _handle_bot_started_speaking(self, frame):
+        self._bot_started_at = time.monotonic()
+        await super()._handle_bot_started_speaking(frame)
+
+    async def _handle_transcription(self, frame):
+        if self._bot_speaking:
+            from .agent import _is_neutral_utterance
+            text = (getattr(frame, "text", "") or "").strip()
+            if _is_neutral_utterance(text) or _is_bot_echo(text, self._state):
+                await self.trigger_reset_aggregation()
+                return
+            if self._backchannel_window > 0 and (time.monotonic() - self._bot_started_at) < self._backchannel_window:
+                if len(text.split()) <= 2:
+                    await self.trigger_reset_aggregation()
+                    return
+        await super()._handle_transcription(frame)
+
+
 class TurnGate(FrameProcessor):
     """Place between context_aggregator.user() and the LLM.
 
@@ -366,11 +444,14 @@ class TurnGate(FrameProcessor):
         self.log_dialogue = log_dialogue
         self._seen_user_msgs = 0
         self._last_user_text = ""
-        # _trim_context() drops old messages, so the number of user messages left in the context is NOT a running
-        # turn counter. Every user message trimmed away is added here so (count in context + dropped) keeps growing
-        # by exactly one per real caller turn. Without it, after the first trim every later turn looked "old" and the
-        # whole deterministic layer (IVR check, hold, language switch, push_user_text, step refresh) was skipped.
         self._dropped_users = 0
+        self._pending_turn_task: Optional[asyncio.Task] = None
+        self._delayed_once_text: str = ""
+
+    def _cancel_pending_turn(self):
+        if self._pending_turn_task and not self._pending_turn_task.done():
+            self._pending_turn_task.cancel()
+        self._pending_turn_task = None
 
     @staticmethod
     def _role_of(m) -> Optional[str]:
@@ -384,6 +465,7 @@ class TurnGate(FrameProcessor):
 
         # Live caller-activity tracking for the silence watchdog (a long answer must not trigger "are you there?").
         if isinstance(frame, UserStartedSpeakingFrame):
+            self._cancel_pending_turn()
             self.state.user_speaking = True
             self.state.last_activity_time = time.time()
             if not self.state.intro_completed and (
@@ -424,24 +506,48 @@ class TurnGate(FrameProcessor):
                 is_new_turn = n_user > self._seen_user_msgs
                 is_updated_turn = (n_user == self._seen_user_msgs and bool(text) and text != self._last_user_text)
                 if is_new_turn or is_updated_turn:  # a NEW or updated caller turn (including speculative frames)
-                    self._seen_user_msgs = n_user
-                    if text:
-                        self._last_user_text = text
-                        self.state.last_activity_time = time.time()
-                        self.log_dialogue("customer", text)
-                        try:
-                            handled = await self.handler.handle_turn(text)
-                        except Exception as e:  # never let a bug in a shortcut kill the call
-                            logger.error(f"Turn handler crashed, falling back to LLM: {e}", exc_info=True)
-                            handled = False
-                        if handled:
-                            logger.info("🛑 Turn handled deterministically -> LLM skipped")
-                            return
-                    else:
+                    if not text:
                         return  # empty transcript: nothing to answer
+                    if _looks_unfinished(text) and text != self._delayed_once_text and not self.state.closing_spoken:
+                        self._cancel_pending_turn()
+                        self._delayed_once_text = text
+
+                        async def _flush_delayed(f=frame, d=direction, t=text, nu=n_user):
+                            try:
+                                from .config import UNFINISHED_TURN_GRACE_SECS
+                                await asyncio.sleep(UNFINISHED_TURN_GRACE_SECS)
+                                await self._dispatch_user_turn(f, d, t, nu)
+                            except asyncio.CancelledError:
+                                pass
+
+                        self._pending_turn_task = asyncio.create_task(_flush_delayed())
+                        return
+                    self._cancel_pending_turn()
+                    await self._dispatch_user_turn(frame, direction, text, n_user)
+                    return
             self._trim_context()
             self.state.llm_busy_since = time.time()   # LLM is now working on this turn (cleared in LLMOutputGuard)
 
+        await self.push_frame(frame, direction)
+
+    async def _dispatch_user_turn(self, frame: Frame, direction: FrameDirection, text: str, n_user: int):
+        if _is_bot_echo(text, self.state):
+            logger.info(f"🔇 Suppressed bot echo transcript: '{text}'")
+            return
+        self._seen_user_msgs = n_user
+        self._last_user_text = text
+        self.state.last_activity_time = time.time()
+        self.log_dialogue("customer", text)
+        try:
+            handled = await self.handler.handle_turn(text)
+        except Exception as e:  # never let a bug in a shortcut kill the call
+            logger.error(f"Turn handler crashed, falling back to LLM: {e}", exc_info=True)
+            handled = False
+        if handled:
+            logger.info("🛑 Turn handled deterministically -> LLM skipped")
+            return
+        self._trim_context()
+        self.state.llm_busy_since = time.time()
         await self.push_frame(frame, direction)
 
     def _trim_context(self):
