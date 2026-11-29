@@ -415,9 +415,9 @@ def sell_or_rent_question(lang: str, has_loc: bool = True, loc: Optional[str] = 
 
     if has_loc:
         return (
-            "Were you looking to sell or rent it out?"
+            "May I know, are you considering selling or renting out this property? We at My Estate Finder offer complimentary property valuation to help you understand its current market value."
             if lang == "en"
-            else "Kya aap use sell karne ka plan kar rahe hain ya rent out?"
+            else "Kya main jaan sakti hoon, kya aap is property ko sell ya rent karne ka plan kar rahe hain? Hum My Estate Finder ki taraf se complimentary property valuation bhi offer karte hain taaki aapko iski current market value ka sahi idea mil sake."
         )
     return (
         "Do you own any property that you'd like to sell or rent out?"
@@ -768,7 +768,7 @@ class RealEstateTools:
                 )
             return (
                 "REJECTED: The caller only gave a brief greeting/acknowledgement and has NOT said whether they want to sell or rent. "
-                "Do NOT assume sale or rent. Ask: 'Were you looking to sell or rent it out?'"
+                "Do NOT assume sale or rent. Ask: 'May I know, are you considering selling or renting out this property? We at My Estate Finder offer complimentary property valuation to help you understand its current market value.'"
             )
         self.state.is_interested = True
         self._apply_standalone()

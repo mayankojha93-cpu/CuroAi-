@@ -141,9 +141,11 @@ def _build_greeting(state: RealEstateState) -> str:
         else:
             spoken_loc = parts[0] if parts else clean_loc
         return (
-            f"{salutation_en}, {AGENT_PERSONA_NAME} this side from My Estate Finder. I'm calling about your property in {spoken_loc}."
+            f"Hi {name_call if name_call != 'Sir' else 'Sir'}, this is {AGENT_PERSONA_NAME}, calling about your property in {spoken_loc}."
             if state.reply_lang == "en"
-            else f"{salutation_hi}, main {AGENT_PERSONA_NAME} baat kar rahi hoon My Estate Finder se. Aapki {spoken_loc} wali property ke baare mein call kiya tha."
+            else f"Hi {name_call} ji, main {AGENT_PERSONA_NAME} bol rahi hoon, aapki {spoken_loc} wali property ke baare mein call kiya tha."
+            if name_call != "Sir"
+            else f"Hi Sir, main {AGENT_PERSONA_NAME} bol rahi hoon, aapki {spoken_loc} wali property ke baare mein call kiya tha."
         )
     return (
         f"{salutation_en}, {AGENT_PERSONA_NAME} this side from My Estate Finder."
@@ -594,9 +596,9 @@ async def _run_real_estate_pipeline(
                 return
             if state.initial_property_location:
                 q = (
-                    "Were you looking to sell or rent it out?"
+                    "May I know, are you considering selling or renting out this property? We at My Estate Finder offer complimentary property valuation to help you understand its current market value."
                     if state.reply_lang == "en"
-                    else "Kya aap isse sell ya rent karne ka plan kar rahe hain?"
+                    else "Kya main jaan sakti hoon, kya aap is property ko sell ya rent karne ka plan kar rahe hain? Hum My Estate Finder ki taraf se complimentary property valuation bhi offer karte hain taaki aapko iski current market value ka sahi idea mil sake."
                 )
             else:
                 q = (
