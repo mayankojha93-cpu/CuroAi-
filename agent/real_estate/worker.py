@@ -776,6 +776,11 @@ async def _run_real_estate_pipeline(
         runner = PipelineRunner(handle_sigint=False)
         try:
             logger.info(f"▶️ Running Pipecat Real Estate Pipeline for call {state.call_id}...")
+            logger.info(
+                f"⚙️ Audio/VAD config: vad_min_silence={VAD_MIN_SILENCE}s, "
+                f"user_speech_timeout={USER_SPEECH_TIMEOUT}s, vad_confidence={VAD_CONFIDENCE}, "
+                f"rnnoise={ENABLE_NOISE_CANCELLATION}"
+            )
             await runner.run(task)
         finally:
             for w in watchdogs:

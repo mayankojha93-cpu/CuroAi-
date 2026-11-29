@@ -204,6 +204,7 @@ class PlayoutTracker(FrameProcessor):
     async def process_frame(self, frame: Frame, direction: FrameDirection):
         await super().process_frame(frame, direction)
         if isinstance(frame, BotStartedSpeakingFrame):
+            logger.info("🔊 Bot started speaking")
             self.speaking = True
             self._started_at = time.monotonic()
             self._spoken_chunks.clear()
@@ -222,6 +223,7 @@ class PlayoutTracker(FrameProcessor):
                 self._interrupted_this_turn = True
                 self._flush_spoken_turn(interrupted=True)
         elif isinstance(frame, BotStoppedSpeakingFrame):
+            logger.info("🔈 Bot stopped speaking")
             self.speaking = False
             self._stopped_at = time.monotonic()
             self.state.last_agent_speech_end = time.time()
@@ -441,13 +443,16 @@ class BackchannelAwareUserTurnStartStrategy(MinWordsUserTurnStartStrategy):
             text = (getattr(frame, "text", "") or "").strip()
             tokens = [w.strip(".,?!;:-।॥\"'").lower() for w in text.split() if w.strip(".,?!;:-।॥\"'")]
             if tokens and any(tok in _ALWAYS_INTERRUPT_WORDS for tok in tokens):
+                logger.info(f"✋ Stop-word interruption: {text!r}")
                 await self.report_user_turn_started()
                 return
             if _is_neutral_utterance(text):
+                logger.info(f"🤫 Ignored backchannel during bot speech: {text!r}")
                 await self.trigger_reset_aggregation()
                 return
             if self._backchannel_window > 0 and (time.monotonic() - self._bot_started_at) < self._backchannel_window:
                 if len(tokens) <= 2:
+                    logger.info(f"🤫 Ignored short utterance in backchannel window: {text!r}")
                     await self.trigger_reset_aggregation()
                     return
         await super()._handle_transcription(frame)
@@ -490,10 +495,12 @@ class TurnGate(FrameProcessor):
 
         # Live caller-activity tracking for the silence watchdog (a long answer must not trigger "are you there?").
         if isinstance(frame, UserStartedSpeakingFrame):
+            logger.info("🎙️ VAD: User started speaking")
             self._cancel_pending_turn()
             self.state.user_speaking = True
             self.state.last_activity_time = time.time()
         elif isinstance(frame, InterruptionFrame):
+            logger.info("⚡ InterruptionFrame received")
             self._cancel_pending_turn()
             if self.on_interrupt:
                 self.on_interrupt()
@@ -519,6 +526,7 @@ class TurnGate(FrameProcessor):
                         from .prompts import get_step_instructions
                         msgs[0]["content"] = get_step_instructions(self.state)
         elif isinstance(frame, UserStoppedSpeakingFrame):
+            logger.info("🔇 VAD: User stopped speaking")
             self.state.user_speaking = False
             self.state.last_activity_time = time.time()
 
@@ -538,12 +546,13 @@ class TurnGate(FrameProcessor):
                     if not text:
                         return  # empty transcript: nothing to answer
                     if _looks_unfinished(text) and text != self._delayed_once_text and not self.state.closing_spoken:
+                        from .config import UNFINISHED_TURN_GRACE_SECS
+                        logger.info(f"⏳ Unfinished turn grace ({UNFINISHED_TURN_GRACE_SECS}s) for: {text!r}")
                         self._cancel_pending_turn()
                         self._delayed_once_text = text
 
                         async def _flush_delayed(f=frame, d=direction, t=text, nu=n_user):
                             try:
-                                from .config import UNFINISHED_TURN_GRACE_SECS
                                 await asyncio.sleep(UNFINISHED_TURN_GRACE_SECS)
                                 await self._dispatch_user_turn(f, d, t, nu)
                             except asyncio.CancelledError:
