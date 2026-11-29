@@ -931,12 +931,18 @@ export const TestCallView: React.FC<TestCallViewProps> = ({ onSelectCall }) => {
           }}>
             {[
               { id: 'ALL', label: 'All Dispositions', count: historyCalls.length, color: '#3B82F6' },
-              { id: 'QUALIFIED', label: 'Qualified Lead', count: historyCalls.filter((c) => ((c.final_disposition || '') as string).toUpperCase().includes('QUALIFIED')).length, color: '#10B981' },
-              { id: 'CALLBACK', label: 'Schedule Callback', count: historyCalls.filter((c) => {
+              { id: 'QUALIFIED', label: 'Hot Intent Confirmed', count: historyCalls.filter((c) => {
+                const d = ((c.final_disposition || '') as string).toUpperCase();
+                return d.includes('HOT INTENT') || d.includes('QUALIFIED');
+              }).length, color: '#10B981' },
+              { id: 'CALLBACK', label: 'Callback Requested', count: historyCalls.filter((c) => {
                 const d = ((c.final_disposition || '') as string).toUpperCase();
                 return d.includes('CALLBACK') && !d.includes('ADVISOR');
               }).length, color: '#38BDF8' },
-              { id: 'ADVISOR', label: 'Advisor Callback', count: historyCalls.filter((c) => ((c.final_disposition || '') as string).toUpperCase().includes('ADVISOR')).length, color: '#A855F7' },
+              { id: 'ADVISOR', label: 'Engaged Intent Unclear', count: historyCalls.filter((c) => {
+                const d = ((c.final_disposition || '') as string).toUpperCase();
+                return d.includes('ENGAGED') || d.includes('ADVISOR');
+              }).length, color: '#A855F7' },
               { id: 'WHATSAPP', label: 'WhatsApp Sent', count: historyCalls.filter((c) => ((c.final_disposition || '') as string).toUpperCase().includes('WHATSAPP')).length, color: '#06B6D4' },
               { id: 'NOT_INTERESTED', label: 'Not Interested', count: historyCalls.filter((c) => ((c.final_disposition || '') as string).toUpperCase().includes('NOT INTERESTED')).length, color: '#94A3B8' },
               { id: 'DNC', label: 'Do Not Call', count: historyCalls.filter((c) => {
@@ -1052,7 +1058,7 @@ export const TestCallView: React.FC<TestCallViewProps> = ({ onSelectCall }) => {
 
                 const durationSec = call.duration_seconds || 0;
                 const durationDisplay = durationSec > 0 ? `${durationSec}s` : '-';
-                const rawDisp = call.final_disposition || (call as any).call_result || (call.status === 'completed' ? 'Qualified Lead' : '—');
+                const rawDisp = call.final_disposition || (call as any).call_result || (call.status === 'completed' ? 'Hot Intent Confirmed' : '—');
 
                 return (
                   <div

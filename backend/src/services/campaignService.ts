@@ -539,7 +539,7 @@ export class CampaignService {
     if (isRealEstate) {
       const terminalList = [
         ...TERMINAL_RE_DISPOSITIONS,
-        'Qualified Lead', 'Not Interested', 'Do Not Call', 'Wrong Number',
+        'Hot Intent Confirmed', 'Not Interested', 'Do Not Call', 'Wrong Number',
         'QUALIFIED', 'NOT_INTERESTED', 'DO_NOT_CALL', 'WRONG_NUMBER'
       ];
 
@@ -1435,7 +1435,7 @@ export class CampaignService {
           if (lead.is_closed || isTerminalRealEstateDisposition(finalDisposition)) {
             overallStatus = 'Completed';
           } else if (attemptsCount > 0) {
-            overallStatus = finalDisposition === 'Schedule Callback' || finalDisposition === 'Advisor Callback Booked' ? 'Callback' : 'Failed';
+            overallStatus = finalDisposition === 'Callback Requested' || finalDisposition === 'Engaged Intent Unclear' ? 'Callback' : 'Failed';
           }
 
           const agentSummary = lastCall?.call_summary || lead.agent_summary || '';

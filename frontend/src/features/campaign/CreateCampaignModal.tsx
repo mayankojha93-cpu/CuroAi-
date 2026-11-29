@@ -82,9 +82,9 @@ export const REAL_ESTATE_SCRIPT_PRESETS: ScriptPresetOption[] = [
 const ALL_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 export const REAL_ESTATE_DISPOSITIONS = [
-  'Qualified Lead',
-  'Schedule Callback',
-  'Advisor Callback Booked',
+  'Hot Intent Confirmed',
+  'Callback Requested',
+  'Engaged Intent Unclear',
   'WhatsApp Info Requested',
   'Not Interested',
   'Do Not Call',

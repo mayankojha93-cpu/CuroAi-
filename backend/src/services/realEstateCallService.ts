@@ -1034,7 +1034,7 @@ ${dialogueText.slice(0, 4000)}`;
     if (
       (Number(data.duration_seconds) || 0) <= 0 &&
       !hasTranscript &&
-      (canonicalDisp === 'Abruptly Disconnected Call' || canonicalDisp === 'Schedule Callback')
+      (canonicalDisp === 'Abruptly Disconnected Call' || canonicalDisp === 'Callback Requested')
     ) {
       canonicalDisp = 'Not Connected (No Answer)';
       data.failure_reason = data.failure_reason || 'Call ended before the agent connected (no audio or duration captured)';
@@ -1153,8 +1153,8 @@ ${dialogueText.slice(0, 4000)}`;
         await query(`UPDATE real_estate_leads SET preferred_language = $1 WHERE id = $2`, [leadLang, leadId]);
       }
       let leadStatus = 'CONTACTED';
-      if (canonicalDisp === 'Qualified Lead') leadStatus = 'QUALIFIED';
-      else if (canonicalDisp === 'Schedule Callback' || canonicalDisp === 'Advisor Callback Booked') leadStatus = 'CALLBACK';
+      if (canonicalDisp === 'Hot Intent Confirmed') leadStatus = 'QUALIFIED';
+      else if (canonicalDisp === 'Callback Requested' || canonicalDisp === 'Engaged Intent Unclear') leadStatus = 'CALLBACK';
       else if (canonicalDisp === 'WhatsApp Info Requested') leadStatus = 'WHATSAPP_REQUESTED';
       else if (canonicalDisp === 'Not Interested') leadStatus = 'NOT_INTERESTED';
       else if (canonicalDisp === 'Do Not Call') leadStatus = 'DNC';

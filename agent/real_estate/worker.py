@@ -239,24 +239,19 @@ def _apply_disconnect_disposition(state: RealEstateState):
 
         is_interested = state.is_interested or (state.intent in ("sale", "sell", "rent", "lease"))
 
-        if (is_interested and (details_captured or callee_asked_valuation or advisor_mentioned)) or callee_asked_valuation:
-            state.final_disposition = "Advisor Callback Booked"
-            state.valuation_requested = True
+        if is_interested:
+            state.final_disposition = "Hot Intent Confirmed"
             desc_parts = []
             if state.intent:
                 desc_parts.append(f"to {state.intent}")
             if details_captured:
                 desc_parts.append(", ".join(details_captured[:4]))
-            summary_desc = " | ".join(desc_parts) if desc_parts else "property details captured"
-            state.agent_summary = f"Caller expressed interest ({summary_desc}); advisor follow-up booked"
-        elif is_interested:
-            state.final_disposition = "Advisor Callback Booked"
-            intent_desc = f"to {state.intent}" if state.intent else ""
-            state.agent_summary = f"Caller expressed interest {intent_desc}; senior advisor follow-up scheduled".strip()
-        elif details_captured:
-            summary_desc = ", ".join(details_captured[:4])
-            state.final_disposition = "Advisor Callback Booked"
-            state.agent_summary = f"Property details captured ({summary_desc}); senior advisor follow-up scheduled"
+            summary_desc = " | ".join(desc_parts) if desc_parts else "owner stated sell/rent intent"
+            state.agent_summary = f"Owner confirmed sell/rent intent ({summary_desc})"
+        elif details_captured or callee_asked_valuation or advisor_mentioned:
+            state.final_disposition = "Engaged Intent Unclear"
+            summary_desc = ", ".join(details_captured[:4]) if details_captured else "asked price/valuation"
+            state.agent_summary = f"Owner engaged ({summary_desc}) without stating sell or rent; queued for follow-up"
         else:
             state.final_disposition = "Abruptly Disconnected Call"
             if not has_customer_speech:
@@ -781,9 +776,9 @@ _UNRESOLVED_DISPOSITIONS = (
 )
 
 _ALLOWED_LLM_DISPOSITIONS = {
-    "Qualified Lead",
-    "Advisor Callback Booked",
-    "Schedule Callback",
+    "Hot Intent Confirmed",
+    "Engaged Intent Unclear",
+    "Callback Requested",
     "Not Interested",
     "Wrong Number",
     "Do Not Call",
@@ -816,9 +811,9 @@ async def _classify_disconnect_with_llm(state: RealEstateState) -> bool:
     prompt = (
         "Classify the final call disposition from this real estate call transcript where the call ended/disconnected.\n"
         "Allowed dispositions:\n"
-        "- Qualified Lead: Customer gave all/most key property details and completed intake.\n"
-        "- Advisor Callback Booked: Customer expressed interest to sell/rent, shared partial details, asked for valuation/pricing, or asked for an advisor.\n"
-        "- Schedule Callback: Customer was busy or asked to call back later.\n"
+        "- Hot Intent Confirmed: Owner said sell or rent in their own words (or confirmed Yes/No on sell/rent intent) or completed intake.\n"
+        "- Engaged Intent Unclear: Owner engaged (asked a price/valuation or gave property details) without stating sell or rent (follow-up queue).\n"
+        "- Callback Requested: Owner was busy or asked to call back later.\n"
         "- Not Interested: Customer refused, said they don't want to sell/rent, already sold/rented, or have no property.\n"
         "- Wrong Number: Wrong person or wrong number.\n"
         "- Do Not Call: Customer asked not to call again / remove number.\n"

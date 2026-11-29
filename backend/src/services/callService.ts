@@ -1029,9 +1029,9 @@ export class CallService {
           {
             category: 'Qualified & Actionable Leads',
             dispositions: [
-              { name: 'Qualified Lead', count: dispMap['Qualified Lead'] || 0 },
-              { name: 'Advisor Callback Booked', count: dispMap['Advisor Callback Booked'] || 0 },
-              { name: 'Schedule Callback', count: dispMap['Schedule Callback'] || 0 },
+              { name: 'Hot Intent Confirmed', count: dispMap['Hot Intent Confirmed'] || 0 },
+              { name: 'Engaged Intent Unclear', count: dispMap['Engaged Intent Unclear'] || 0 },
+              { name: 'Callback Requested', count: dispMap['Callback Requested'] || 0 },
               { name: 'WhatsApp Info Requested', count: dispMap['WhatsApp Info Requested'] || 0 },
             ],
           },
