@@ -642,7 +642,7 @@ async def _run_real_estate_pipeline(
             session.register_tools_on(svc, all_tools)
         await session.update_tools(tools.tools_for_step(state.step))
 
-        audio_gate = AudioInputGate(state, tracker=tracker, echo_gate_secs=0.25)
+        audio_gate = AudioInputGate(state, tracker=tracker, echo_gate_secs=0.15)
         t_in = transport.input()
         if ENABLE_NOISE_CANCELLATION and hasattr(t_in, "_params") and getattr(t_in._params, "audio_in_filter", None) is None:
             try:
