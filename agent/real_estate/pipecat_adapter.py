@@ -35,6 +35,7 @@ from pipecat.frames.frames import (
     EndFrame,
     Frame,
     FunctionCallsStartedFrame,
+    InputAudioRawFrame,
     InterruptionFrame,
     LLMContextFrame,
     LLMFullResponseEndFrame,
@@ -197,25 +198,20 @@ class PlayoutTracker(FrameProcessor):
         self._interrupted_this_turn = False
         if not spoken:
             return
+        self.state.last_bot_utterance = spoken
         if self.log_dialogue:
             self.log_dialogue("assistant", spoken)
-        if self.context:
+        if interrupted and self.context:
             msgs = (
                 self.context.get_messages()
                 if hasattr(self.context, "get_messages")
                 else getattr(self.context, "messages", None)
             )
-            if isinstance(msgs, list):
-                last = msgs[-1] if msgs else None
+            if isinstance(msgs, list) and msgs:
+                last = msgs[-1]
                 last_role = last.get("role") if isinstance(last, dict) else getattr(last, "role", None)
-                if last_role == "assistant":
-                    if interrupted and isinstance(last, dict):
-                        last["content"] = spoken
-                else:
-                    if hasattr(self.context, "add_message"):
-                        self.context.add_message({"role": "assistant", "content": spoken})
-                    else:
-                        msgs.append({"role": "assistant", "content": spoken})
+                if last_role == "assistant" and isinstance(last, dict):
+                    last["content"] = spoken
 
     async def process_frame(self, frame: Frame, direction: FrameDirection):
         await super().process_frame(frame, direction)
@@ -232,17 +228,7 @@ class PlayoutTracker(FrameProcessor):
             chunk = (getattr(frame, "text", "") or "").strip()
             if chunk:
                 self._spoken_chunks.append(chunk)
-                if self.state.opening_speech_active and self.state.intro_sentences:
-                    # Advance intro_spoken_count as each sentence's TTSTextFrame reaches output
-                    spoken_so_far = " ".join(self._spoken_chunks).lower()
-                    count = 0
-                    for sent in self.state.intro_sentences:
-                        if sent.lower() in spoken_so_far:
-                            count += 1
-                        else:
-                            break
-                    if count > self.state.intro_spoken_count:
-                        self.state.intro_spoken_count = min(count, len(self.state.intro_sentences))
+                self.state.last_bot_utterance = " ".join(self._spoken_chunks)
         elif isinstance(frame, InterruptionFrame):
             if self.speaking:
                 self._interrupted_this_turn = True
@@ -419,9 +405,32 @@ class LLMOutputGuard(FrameProcessor):
 _UNFINISHED_TAIL_WORDS = {
     "aur", "and", "ya", "or", "par", "but", "so", "toh", "matlab", "actually",
     "uh", "um", "umm", "hmm", "hm", "er", "around", "lagbhag", "karib",
-    "crore", "lakh", "lakhs", "thousand", "hazaar", "hazar",
-    "और", "या", "पर", "लेकिन", "तो", "मतलब", "लगभग", "करोड़", "लाख", "हज़ार",
+    "और", "या", "पर", "लेकिन", "तो", "मतलब", "लगभग",
 }
+
+
+class AudioInputGate(FrameProcessor):
+    """Place right BEFORE vad. Suppresses incoming audio during non-interruptible closing and initial 0.25s echo burst."""
+
+    def __init__(self, state: RealEstateState, tracker: Optional[PlayoutTracker] = None, echo_gate_secs: float = 0.25):
+        super().__init__()
+        self.state = state
+        self.tracker = tracker
+        self.echo_gate_secs = echo_gate_secs
+
+    async def process_frame(self, frame: Frame, direction: FrameDirection):
+        await super().process_frame(frame, direction)
+        if isinstance(frame, InputAudioRawFrame):
+            if self.state.closing_spoken:
+                return
+            if (
+                self.tracker is not None
+                and self.tracker.speaking
+                and self.tracker._started_at > 0.0
+                and (time.monotonic() - self.tracker._started_at) < self.echo_gate_secs
+            ):
+                return
+        await self.push_frame(frame, direction)
 
 
 def _looks_unfinished(text: str) -> bool:
@@ -442,7 +451,13 @@ def _is_bot_echo(text: str, state: Optional[RealEstateState]) -> bool:
     if not state or not text:
         return False
     bot_text = " ".join(
-        part for part in [state.last_bot_utterance, " ".join(state.intro_sentences or [])] if part
+        part
+        for part in [
+            getattr(state, "last_bot_utterance", None),
+            getattr(state, "last_agent_question", None),
+            " ".join(getattr(state, "intro_sentences", None) or []),
+        ]
+        if part
     ).strip()
     if not bot_text:
         return False
@@ -455,11 +470,18 @@ def _is_bot_echo(text: str, state: Optional[RealEstateState]) -> bool:
         return False
     b_words = {w.strip(".,?!;:-।॥\"'").lower() for w in bot_text.split() if w.strip(".,?!;:-।॥\"'")}
     overlap = sum(1 for w in u_words if w in b_words)
-    return (overlap / len(u_words)) >= 0.75
+    thresh = 0.55 if len(u_words) >= 2 else 0.75
+    return (overlap / len(u_words)) >= thresh
+
+
+_ALWAYS_INTERRUPT_WORDS = {
+    "wait", "stop", "hold", "ruko", "ruk", "thairo", "nahi", "nahin", "nhi", "no", "suno",
+    "रुको", "रुक", "ठहरो", "नहीं", "नही", "सुनो", "बंद",
+}
 
 
 class BackchannelAwareUserTurnStartStrategy(MinWordsUserTurnStartStrategy):
-    """Requires >= min_words non-backchannel, non-echo words to interrupt the bot while it is speaking."""
+    """Requires >= min_words non-backchannel, non-echo words (or an explicit stop/hold word) to interrupt the bot."""
 
     def __init__(
         self,
@@ -483,11 +505,21 @@ class BackchannelAwareUserTurnStartStrategy(MinWordsUserTurnStartStrategy):
         if self._bot_speaking:
             from .agent import _is_neutral_utterance
             text = (getattr(frame, "text", "") or "").strip()
-            if _is_neutral_utterance(text) or _is_bot_echo(text, self._state):
+            try:
+                if _is_bot_echo(text, self._state):
+                    await self.trigger_reset_aggregation()
+                    return
+            except Exception as e:
+                logger.debug(f"Echo check skipped in start strategy: {e}")
+            tokens = [w.strip(".,?!;:-।॥\"'").lower() for w in text.split() if w.strip(".,?!;:-।॥\"'")]
+            if tokens and any(tok in _ALWAYS_INTERRUPT_WORDS for tok in tokens):
+                await self.report_user_turn_started()
+                return
+            if _is_neutral_utterance(text):
                 await self.trigger_reset_aggregation()
                 return
             if self._backchannel_window > 0 and (time.monotonic() - self._bot_started_at) < self._backchannel_window:
-                if len(text.split()) <= 2:
+                if len(tokens) <= 2:
                     await self.trigger_reset_aggregation()
                     return
         await super()._handle_transcription(frame)
@@ -531,10 +563,12 @@ class TurnGate(FrameProcessor):
         # Live caller-activity tracking for the silence watchdog (a long answer must not trigger "are you there?").
         if isinstance(frame, UserStartedSpeakingFrame):
             self._cancel_pending_turn()
-            if self.on_interrupt:
-                self.on_interrupt()
             self.state.user_speaking = True
             self.state.last_activity_time = time.time()
+        elif isinstance(frame, InterruptionFrame):
+            self._cancel_pending_turn()
+            if self.on_interrupt:
+                self.on_interrupt()
             if not self.state.intro_completed and (
                 self.state.opening_speech_active
                 or getattr(self.state.step, "value", self.state.step) == "INTRODUCTION"
@@ -598,9 +632,12 @@ class TurnGate(FrameProcessor):
         await self.push_frame(frame, direction)
 
     async def _dispatch_user_turn(self, frame: Frame, direction: FrameDirection, text: str, n_user: int):
-        if _is_bot_echo(text, self.state):
-            logger.info(f"🔇 Suppressed bot echo transcript: '{text}'")
-            return
+        try:
+            if _is_bot_echo(text, self.state):
+                logger.info(f"🔇 Suppressed bot echo transcript: '{text}'")
+                return
+        except Exception as e:
+            logger.debug(f"Echo check skipped in TurnGate: {e}")
         self._seen_user_msgs = n_user
         self._last_user_text = text
         self.state.last_activity_time = time.time()

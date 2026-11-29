@@ -86,6 +86,7 @@ class RealEstateState:
         self.intro_sentences: List[str] = []
         self.intro_spoken_count: int = 0
         self.intro_started_at: float = 0.0
+        self.last_bot_utterance: str = ""
         self.latency_samples: List[float] = []
 
         # Current conversation step
