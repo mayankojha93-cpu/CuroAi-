@@ -77,7 +77,6 @@ from .config import (
     logger,
 )
 from .pipecat_adapter import (
-    AudioInputGate,
     BackchannelAwareUserTurnStartStrategy,
     LLMOutputGuard,
     PipecatSession,
@@ -587,7 +586,6 @@ async def _run_real_estate_pipeline(
                         BackchannelAwareUserTurnStartStrategy(
                             min_words=2,
                             backchannel_window=BACKCHANNEL_IGNORE_WINDOW,
-                            state=state,
                             use_interim=True,
                         ),
                     ],
@@ -642,7 +640,6 @@ async def _run_real_estate_pipeline(
             session.register_tools_on(svc, all_tools)
         await session.update_tools(tools.tools_for_step(state.step))
 
-        audio_gate = AudioInputGate(state, tracker=tracker, echo_gate_secs=0.15)
         t_in = transport.input()
         if ENABLE_NOISE_CANCELLATION and hasattr(t_in, "_params") and getattr(t_in._params, "audio_in_filter", None) is None:
             try:
@@ -654,7 +651,6 @@ async def _run_real_estate_pipeline(
 
         processors = [
             t_in,
-            audio_gate,
             vad,
             stt,
             user_agg,

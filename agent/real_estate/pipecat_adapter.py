@@ -35,7 +35,6 @@ from pipecat.frames.frames import (
     EndFrame,
     Frame,
     FunctionCallsStartedFrame,
-    InputAudioRawFrame,
     InterruptionFrame,
     LLMContextFrame,
     LLMFullResponseEndFrame,
@@ -398,30 +397,6 @@ _UNFINISHED_TAIL_WORDS = {
 }
 
 
-class AudioInputGate(FrameProcessor):
-    """Place right BEFORE vad. Suppresses incoming audio during non-interruptible closing and initial 0.15s echo burst."""
-
-    def __init__(self, state: RealEstateState, tracker: Optional[PlayoutTracker] = None, echo_gate_secs: float = 0.15):
-        super().__init__()
-        self.state = state
-        self.tracker = tracker
-        self.echo_gate_secs = echo_gate_secs
-
-    async def process_frame(self, frame: Frame, direction: FrameDirection):
-        await super().process_frame(frame, direction)
-        if isinstance(frame, InputAudioRawFrame):
-            if self.state.closing_spoken:
-                return
-            if (
-                self.tracker is not None
-                and self.tracker.speaking
-                and self.tracker._started_at > 0.0
-                and (time.monotonic() - self.tracker._started_at) < self.echo_gate_secs
-            ):
-                return
-        await self.push_frame(frame, direction)
-
-
 def _looks_unfinished(text: str) -> bool:
     """Return True when a caller utterance looks paused mid-thought (e.g. '2 BHK... aur...', '1 crore...')."""
     s = (text or "").strip()
@@ -435,48 +410,6 @@ def _looks_unfinished(text: str) -> bool:
     return words[-1] in _UNFINISHED_TAIL_WORDS
 
 
-_ECHO_STOP_WORDS = {
-    "hai", "hain", "aap", "aapki", "property", "sir", "ji", "haan", "yes", "no",
-    "the", "a", "an", "is", "are", "you", "your", "to", "in", "of", "on", "it",
-    "this", "for", "ke", "ki", "ka", "mein", "se", "ko", "ho", "aur", "and", "or",
-}
-
-
-def _is_bot_echo(text: str, state: Optional[RealEstateState]) -> bool:
-    """Detect when the bot's own TTS audio leaks back over the 8 kHz phone line and gets transcribed as user speech.
-
-    Compares ordered 2-word phrases and non-stop-word overlap against the active/just-finished bot utterance
-    so genuine caller replies containing common words ('hai', 'aap', 'property') are never dropped.
-    """
-    if not state or not text:
-        return False
-    bot_text = (getattr(state, "last_bot_utterance", None) or "").strip()
-    if not bot_text:
-        return False
-    # Only treat as echo while bot is speaking or within 0.5s after bot stopped speaking
-    recently_spoke = state.last_agent_speech_end > 0 and (time.time() - state.last_agent_speech_end) < 0.5
-    if not (state.opening_speech_active or recently_spoke or state.last_agent_speech_end == 0.0):
-        return False
-    u_words = [w.strip(".,?!;:-।॥\"'").lower() for w in text.split() if w.strip(".,?!;:-।॥\"'")]
-    b_words = [w.strip(".,?!;:-।॥\"'").lower() for w in bot_text.split() if w.strip(".,?!;:-।॥\"'")]
-    if len(u_words) < 2 or len(b_words) < 2:
-        return False
-    # Ordered bigram phrase match against bot_text
-    u_norm = " ".join(u_words)
-    b_norm = " ".join(b_words)
-    for i in range(len(u_words) - 1):
-        bigram = f"{u_words[i]} {u_words[i + 1]}"
-        if bigram in b_norm and not (u_words[i] in _ECHO_STOP_WORDS and u_words[i + 1] in _ECHO_STOP_WORDS):
-            return True
-    # Fallback: non-stop-word overlap >= 0.65 with at least 2 content words
-    u_content = [w for w in u_words if w not in _ECHO_STOP_WORDS]
-    if len(u_content) < 2:
-        return False
-    b_content = set(w for w in b_words if w not in _ECHO_STOP_WORDS)
-    overlap = sum(1 for w in u_content if w in b_content)
-    return (overlap / len(u_content)) >= 0.65
-
-
 _ALWAYS_INTERRUPT_WORDS = {
     "wait", "stop", "hold", "ruko", "ruk", "thairo", "nahi", "nahin", "nhi", "no", "suno",
     "रुको", "रुक", "ठहरो", "नहीं", "नही", "सुनो", "बंद",
@@ -484,20 +417,18 @@ _ALWAYS_INTERRUPT_WORDS = {
 
 
 class BackchannelAwareUserTurnStartStrategy(MinWordsUserTurnStartStrategy):
-    """Requires >= min_words non-backchannel, non-echo words (or an explicit stop/hold word) to interrupt the bot."""
+    """Requires >= min_words non-backchannel words (or an explicit stop/hold word) to interrupt the bot."""
 
     def __init__(
         self,
         *,
         min_words: int = 2,
         backchannel_window: float = 0.6,
-        state: Optional[RealEstateState] = None,
         use_interim: bool = True,
         **kwargs,
     ):
         super().__init__(min_words=min_words, use_interim=use_interim, **kwargs)
         self._backchannel_window = backchannel_window
-        self._state = state
         self._bot_started_at = 0.0
 
     async def _handle_bot_started_speaking(self, frame):
@@ -508,12 +439,6 @@ class BackchannelAwareUserTurnStartStrategy(MinWordsUserTurnStartStrategy):
         if self._bot_speaking:
             from .agent import _is_neutral_utterance
             text = (getattr(frame, "text", "") or "").strip()
-            try:
-                if _is_bot_echo(text, self._state):
-                    await self.trigger_reset_aggregation()
-                    return
-            except Exception as e:
-                logger.debug(f"Echo check skipped in start strategy: {e}")
             tokens = [w.strip(".,?!;:-।॥\"'").lower() for w in text.split() if w.strip(".,?!;:-।॥\"'")]
             if tokens and any(tok in _ALWAYS_INTERRUPT_WORDS for tok in tokens):
                 await self.report_user_turn_started()
@@ -635,12 +560,6 @@ class TurnGate(FrameProcessor):
         await self.push_frame(frame, direction)
 
     async def _dispatch_user_turn(self, frame: Frame, direction: FrameDirection, text: str, n_user: int):
-        try:
-            if _is_bot_echo(text, self.state):
-                logger.info(f"🔇 Suppressed bot echo transcript: '{text}'")
-                return
-        except Exception as e:
-            logger.debug(f"Echo check skipped in TurnGate: {e}")
         self._seen_user_msgs = n_user
         self._last_user_text = text
         self.state.last_activity_time = time.time()
