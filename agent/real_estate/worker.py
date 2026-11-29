@@ -613,17 +613,17 @@ async def _run_real_estate_pipeline(
                     if state.reply_lang == "en"
                     else "Kya aap apni koi property sell ya rent karne ka plan kar rahe hain?"
                 )
-            log_dialogue("assistant", q)
-            context.add_message({"role": "assistant", "content": q})
             session.say(q, allow_interruptions=True)
 
-        tracker = PlayoutTracker(state, on_intro_completed=_on_intro_completed)
+        tracker = PlayoutTracker(state, on_intro_completed=_on_intro_completed, context=context, log_dialogue=log_dialogue)
         session = PipecatSession(state, tools, context, injector, tracker, log_dialogue, tts_provider=tts_provider)
         tools.agent = session                       # tools.py: update_instructions / update_tools / .session.say
         handler = RealEstateTurnHandler(state, tools, session)
         handler.on_language_change = session.set_reply_language
         gate = TurnGate(state, handler, context, log_dialogue)
         guard = LLMOutputGuard(state, handler, log_dialogue)
+        gate.on_interrupt = session.cancel_pending_speech
+        guard.on_interrupt = session.cancel_pending_speech
         session.guard = guard
 
         # Register EVERY tool on every LLM service (the per-step subset is what the LLM is shown; _dispatch also
@@ -695,9 +695,7 @@ async def _run_real_estate_pipeline(
             state.intro_started_at = 0.0
             state.answered_at = time.time()
             state.last_activity_time = time.time()
-            log_dialogue("assistant", greeting)
-            context.add_message({"role": "assistant", "content": greeting})
-            # Interruptible so if the caller speaks during the intro, the agent stops immediately and listens.
+            # PlayoutTracker records greeting to transcript & context once actually played out.
             session.say(greeting, allow_interruptions=True)
 
         # ── watchdogs ──

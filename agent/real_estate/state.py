@@ -212,13 +212,13 @@ class RealEstateState:
         """Advance intro_spoken_count based on how many remaining sentences were heard before interruption."""
         if not self.intro_sentences:
             return
-        if elapsed_seconds < 1.2:
+        if elapsed_seconds < 0.35:
             return
         acc = 0.0
         newly_spoken = 0
         for sent in self.intro_sentences[self.intro_spoken_count:]:
-            dur = max(1.5, len(sent.split()) * 0.35)
-            if elapsed_seconds >= acc + dur * 0.75:
+            dur = max(0.6, len(sent.split()) * 0.28)
+            if elapsed_seconds >= acc + dur * 0.70:
                 newly_spoken += 1
                 acc += dur
             else:

@@ -41,6 +41,7 @@ from pipecat.frames.frames import (
     LLMFullResponseStartFrame,
     LLMTextFrame,
     TTSSpeakFrame,
+    TTSTextFrame,
     TTSUpdateSettingsFrame,
     UserStartedSpeakingFrame,
     UserStoppedSpeakingFrame,
@@ -169,30 +170,88 @@ class SpeechHandle:
 # Processors
 # ──────────────────────────────────────────────────────────────────────────────
 class PlayoutTracker(FrameProcessor):
-    """Place AFTER transport.output(). Tracks when the bot really started / stopped talking on the line."""
+    """Place AFTER transport.output(). Tracks what the bot really started / stopped talking on the line."""
 
-    def __init__(self, state: RealEstateState, on_intro_completed: Optional[Callable[[], Any]] = None):
+    def __init__(
+        self,
+        state: RealEstateState,
+        on_intro_completed: Optional[Callable[[], Any]] = None,
+        context=None,
+        log_dialogue: Optional[Callable[[str, str], None]] = None,
+    ):
         super().__init__()
         self.state = state
         self.on_intro_completed = on_intro_completed
+        self.context = context
+        self.log_dialogue = log_dialogue
         self.speaking = False
         self._started_at = 0.0
         self._stopped_at = 0.0
         self._cond = asyncio.Condition()
+        self._spoken_chunks: List[str] = []
+        self._interrupted_this_turn = False
+
+    def _flush_spoken_turn(self, interrupted: bool = False):
+        spoken = " ".join(self._spoken_chunks).strip()
+        self._spoken_chunks.clear()
+        self._interrupted_this_turn = False
+        if not spoken:
+            return
+        if self.log_dialogue:
+            self.log_dialogue("assistant", spoken)
+        if self.context:
+            msgs = (
+                self.context.get_messages()
+                if hasattr(self.context, "get_messages")
+                else getattr(self.context, "messages", None)
+            )
+            if isinstance(msgs, list):
+                last = msgs[-1] if msgs else None
+                last_role = last.get("role") if isinstance(last, dict) else getattr(last, "role", None)
+                if last_role == "assistant":
+                    if interrupted and isinstance(last, dict):
+                        last["content"] = spoken
+                else:
+                    if hasattr(self.context, "add_message"):
+                        self.context.add_message({"role": "assistant", "content": spoken})
+                    else:
+                        msgs.append({"role": "assistant", "content": spoken})
 
     async def process_frame(self, frame: Frame, direction: FrameDirection):
         await super().process_frame(frame, direction)
         if isinstance(frame, BotStartedSpeakingFrame):
             self.speaking = True
             self._started_at = time.monotonic()
+            self._spoken_chunks.clear()
+            self._interrupted_this_turn = False
             if self.state.opening_speech_active and self.state.intro_started_at <= 0.0:
                 self.state.intro_started_at = self._started_at
             async with self._cond:
                 self._cond.notify_all()
+        elif isinstance(frame, TTSTextFrame):
+            chunk = (getattr(frame, "text", "") or "").strip()
+            if chunk:
+                self._spoken_chunks.append(chunk)
+                if self.state.opening_speech_active and self.state.intro_sentences:
+                    # Advance intro_spoken_count as each sentence's TTSTextFrame reaches output
+                    spoken_so_far = " ".join(self._spoken_chunks).lower()
+                    count = 0
+                    for sent in self.state.intro_sentences:
+                        if sent.lower() in spoken_so_far:
+                            count += 1
+                        else:
+                            break
+                    if count > self.state.intro_spoken_count:
+                        self.state.intro_spoken_count = min(count, len(self.state.intro_sentences))
+        elif isinstance(frame, InterruptionFrame):
+            if self.speaking:
+                self._interrupted_this_turn = True
+                self._flush_spoken_turn(interrupted=True)
         elif isinstance(frame, BotStoppedSpeakingFrame):
             self.speaking = False
             self._stopped_at = time.monotonic()
             self.state.last_agent_speech_end = time.time()
+            self._flush_spoken_turn(interrupted=self._interrupted_this_turn)
             if self.state.opening_speech_active and not self.state.user_speaking:
                 self.state.opening_speech_active = False
                 self.state.opening_speech_interrupted = False
@@ -256,6 +315,7 @@ class LLMOutputGuard(FrameProcessor):
         self._tool_seen = False
         self._end_evt = asyncio.Event()
         self._end_evt.set()
+        self.on_interrupt: Optional[Callable[[], Any]] = None
 
     async def wait_end(self, timeout: float = 1.5):
         try:
@@ -286,6 +346,8 @@ class LLMOutputGuard(FrameProcessor):
             self._buf.clear()
             self._end_evt.set()
             self.state.llm_busy_since = 0.0
+            if self.on_interrupt:
+                self.on_interrupt()
             await self.push_frame(frame, direction)
             return
 
@@ -295,7 +357,9 @@ class LLMOutputGuard(FrameProcessor):
             self._buf.clear()
             out = await self._finalize(full)
             if out:
-                await self.push_frame(LLMTextFrame(out), FrameDirection.DOWNSTREAM)
+                sentences = [s.strip() for s in re.split(r"(?<=[.!?।])\s+", out.strip()) if s.strip()]
+                for sent in (sentences or [out]):
+                    await self.push_frame(LLMTextFrame(sent), FrameDirection.DOWNSTREAM)
                 if getattr(self.state.step, "value", self.state.step) != "INTRODUCTION":
                     self.state.intro_completed = True
                     self.state.opening_speech_interrupted = False
@@ -348,7 +412,7 @@ class LLMOutputGuard(FrameProcessor):
         q = extract_question(clean)
         if q:
             self.state.last_agent_question = q
-        self.log_dialogue("assistant", clean)
+        # PlayoutTracker logs the actually played-out text after BotStoppedSpeakingFrame / InterruptionFrame.
         return prep_for_tts(clean)
 
 
@@ -447,6 +511,7 @@ class TurnGate(FrameProcessor):
         self._dropped_users = 0
         self._pending_turn_task: Optional[asyncio.Task] = None
         self._delayed_once_text: str = ""
+        self.on_interrupt: Optional[Callable[[], Any]] = None
 
     def _cancel_pending_turn(self):
         if self._pending_turn_task and not self._pending_turn_task.done():
@@ -466,6 +531,8 @@ class TurnGate(FrameProcessor):
         # Live caller-activity tracking for the silence watchdog (a long answer must not trigger "are you there?").
         if isinstance(frame, UserStartedSpeakingFrame):
             self._cancel_pending_turn()
+            if self.on_interrupt:
+                self.on_interrupt()
             self.state.user_speaking = True
             self.state.last_activity_time = time.time()
             if not self.state.intro_completed and (
@@ -596,6 +663,16 @@ class PipecatSession:
         self._current_tool_names: set = set()
         self._speak_q: "asyncio.Queue[Optional[Frame]]" = asyncio.Queue()
         self._speaker_task: Optional[asyncio.Task] = None
+        self._turn_epoch: int = 0
+
+    def cancel_pending_speech(self):
+        """Invalidate in-flight fast-reply closures and flush queued TTS frames on interruption."""
+        self._turn_epoch += 1
+        while not self._speak_q.empty():
+            try:
+                self._speak_q.get_nowait()
+            except asyncio.QueueEmpty:
+                break
 
     # tools.py reads `self.agent.session`
     @property
@@ -641,14 +718,16 @@ class PipecatSession:
         self.context.set_tools(ToolsSchema(standard_tools=schemas) if schemas else ToolsSchema(standard_tools=[]))
 
     def say(self, text: str, audio=None, allow_interruptions: bool = True) -> SpeechHandle:
-        """Queue a line for TTS. `audio` (pre-rendered frames) is accepted for API compatibility but ignored."""
+        """Queue a line for TTS sentence-by-sentence so playout & interruption truncation stay accurate."""
         spoken = prep_for_tts(text)
         handle = SpeechHandle(self.tracker, spoken)
         if spoken:
-            frame = TTSSpeakFrame(spoken)
-            if not allow_interruptions:
-                frame.interruptible = False  # closing line: a "haan haan" backchannel must not cut it off
-            self._speak_q.put_nowait(frame)
+            sentences = [s.strip() for s in re.split(r"(?<=[.!?।])\s+", spoken.strip()) if s.strip()]
+            for sent in (sentences or [spoken]):
+                frame = TTSSpeakFrame(sent)
+                if not allow_interruptions:
+                    frame.interruptible = False  # closing line: a "haan haan" backchannel must not cut it off
+                self._speak_q.put_nowait(frame)
         return handle
 
     async def interrupt(self):
@@ -693,6 +772,7 @@ class PipecatSession:
         sig = inspect.signature(fn)
         accepts_kwargs = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values())
         kwargs = args if accepts_kwargs else {k: v for k, v in args.items() if k in sig.parameters}
+        epoch = self._turn_epoch
         logger.info(f"🔧 Tool call: {name}({kwargs})")
         try:
             result = await fn(**kwargs)
@@ -716,8 +796,10 @@ class PipecatSession:
                 reply = f"{pre} {reply}"
             logger.info(f"⚡ FAST_REPLY (2nd LLM call skipped): '{reply}'")
 
-            async def _speak_after_context_update(text=reply):
-                self.log_dialogue("assistant", text)
+            async def _speak_after_context_update(text=reply, expected_epoch=epoch):
+                if expected_epoch != self._turn_epoch:
+                    logger.info(f"🔇 Dropped stale fast reply after interruption: '{text}'")
+                    return
                 self.say(text)
 
             await params.result_callback(
