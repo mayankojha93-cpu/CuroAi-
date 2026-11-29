@@ -25,6 +25,7 @@ from pipecat.services.soniox.stt import SonioxSTTService
 from pipecat.processors.aggregators.llm_response_universal import LLMUserAggregatorParams
 from pipecat.transcriptions.language import Language
 from pipecat.transports.base_transport import BaseTransport
+from pipecat.turns.user_start import VADUserTurnStartStrategy
 from pipecat.turns.user_stop import SpeechTimeoutUserTurnStopStrategy
 from pipecat.turns.user_turn_strategies import UserTurnStrategies
 
@@ -39,8 +40,10 @@ from .agent import (  # noqa: F401  (re-exported helpers used by the disposition
 )
 from .config import (
     AGENT_PERSONA_NAME,
+    BACKCHANNEL_IGNORE_WINDOW,
     BACKEND_URL,
     DEFAULT_LANGUAGE,
+    ENABLE_NOISE_CANCELLATION,
     GROQ_API_KEY,
     GROQ_MODEL,
     INTERNAL_SECRET,
@@ -74,6 +77,8 @@ from .config import (
     logger,
 )
 from .pipecat_adapter import (
+    AudioInputGate,
+    BackchannelAwareUserTurnStartStrategy,
     LLMOutputGuard,
     PipecatSession,
     PlayoutTracker,
@@ -141,9 +146,11 @@ def _build_greeting(state: RealEstateState) -> str:
         else:
             spoken_loc = parts[0] if parts else clean_loc
         return (
-            f"{salutation_en}, {AGENT_PERSONA_NAME} this side from My Estate Finder. I'm calling about your property in {spoken_loc}."
+            f"Hi {name_call if name_call != 'Sir' else 'Sir'}, this is {AGENT_PERSONA_NAME}, calling about your property in {spoken_loc}."
             if state.reply_lang == "en"
-            else f"{salutation_hi}, main {AGENT_PERSONA_NAME} baat kar rahi hoon My Estate Finder se. Aapki {spoken_loc} wali property ke baare mein call kiya tha."
+            else f"Hi {name_call} ji, main {AGENT_PERSONA_NAME} bol rahi hoon, aapki {spoken_loc} wali property ke baare mein call kiya tha."
+            if name_call != "Sir"
+            else f"Hi Sir, main {AGENT_PERSONA_NAME} bol rahi hoon, aapki {spoken_loc} wali property ke baare mein call kiya tha."
         )
     return (
         f"{salutation_en}, {AGENT_PERSONA_NAME} this side from My Estate Finder."
@@ -237,24 +244,19 @@ def _apply_disconnect_disposition(state: RealEstateState):
 
         is_interested = state.is_interested or (state.intent in ("sale", "sell", "rent", "lease"))
 
-        if (is_interested and (details_captured or callee_asked_valuation or advisor_mentioned)) or callee_asked_valuation:
-            state.final_disposition = "Advisor Callback Booked"
-            state.valuation_requested = True
+        if is_interested:
+            state.final_disposition = "Hot Intent Confirmed"
             desc_parts = []
             if state.intent:
                 desc_parts.append(f"to {state.intent}")
             if details_captured:
                 desc_parts.append(", ".join(details_captured[:4]))
-            summary_desc = " | ".join(desc_parts) if desc_parts else "property details captured"
-            state.agent_summary = f"Caller expressed interest ({summary_desc}); advisor follow-up booked"
-        elif is_interested:
-            state.final_disposition = "Advisor Callback Booked"
-            intent_desc = f"to {state.intent}" if state.intent else ""
-            state.agent_summary = f"Caller expressed interest {intent_desc}; senior advisor follow-up scheduled".strip()
-        elif details_captured:
-            summary_desc = ", ".join(details_captured[:4])
-            state.final_disposition = "Advisor Callback Booked"
-            state.agent_summary = f"Property details captured ({summary_desc}); senior advisor follow-up scheduled"
+            summary_desc = " | ".join(desc_parts) if desc_parts else "owner stated sell/rent intent"
+            state.agent_summary = f"Owner confirmed sell/rent intent ({summary_desc})"
+        elif details_captured or callee_asked_valuation or advisor_mentioned:
+            state.final_disposition = "Engaged Intent Unclear"
+            summary_desc = ", ".join(details_captured[:4]) if details_captured else "asked price/valuation"
+            state.agent_summary = f"Owner engaged ({summary_desc}) without stating sell or rent; queued for follow-up"
         else:
             state.final_disposition = "Abruptly Disconnected Call"
             if not has_customer_speech:
@@ -580,7 +582,16 @@ async def _run_real_estate_pipeline(
             context,
             user_params=LLMUserAggregatorParams(
                 user_turn_strategies=UserTurnStrategies(
-                    stop=[SpeechTimeoutUserTurnStopStrategy(user_speech_timeout=USER_SPEECH_TIMEOUT)]
+                    start=[
+                        VADUserTurnStartStrategy(enable_interruptions=False),
+                        BackchannelAwareUserTurnStartStrategy(
+                            min_words=2,
+                            backchannel_window=BACKCHANNEL_IGNORE_WINDOW,
+                            state=state,
+                            use_interim=True,
+                        ),
+                    ],
+                    stop=[SpeechTimeoutUserTurnStopStrategy(user_speech_timeout=USER_SPEECH_TIMEOUT)],
                 ),
             ),
         )
@@ -594,9 +605,9 @@ async def _run_real_estate_pipeline(
                 return
             if state.initial_property_location:
                 q = (
-                    "Were you looking to sell or rent it out?"
+                    "May I know, are you considering selling or renting out this property? We at My Estate Finder offer complimentary property valuation to help you understand its current market value."
                     if state.reply_lang == "en"
-                    else "Kya aap isse sell ya rent karne ka plan kar rahe hain?"
+                    else "Kya main jaan sakti hoon, kya aap is property ko sell ya rent karne ka plan kar rahe hain? Hum My Estate Finder ki taraf se complimentary property valuation bhi offer karte hain taaki aapko iski current market value ka sahi idea mil sake."
                 )
             else:
                 q = (
@@ -604,17 +615,17 @@ async def _run_real_estate_pipeline(
                     if state.reply_lang == "en"
                     else "Kya aap apni koi property sell ya rent karne ka plan kar rahe hain?"
                 )
-            log_dialogue("assistant", q)
-            context.add_message({"role": "assistant", "content": q})
             session.say(q, allow_interruptions=True)
 
-        tracker = PlayoutTracker(state, on_intro_completed=_on_intro_completed)
+        tracker = PlayoutTracker(state, on_intro_completed=_on_intro_completed, context=context, log_dialogue=log_dialogue)
         session = PipecatSession(state, tools, context, injector, tracker, log_dialogue, tts_provider=tts_provider)
         tools.agent = session                       # tools.py: update_instructions / update_tools / .session.say
         handler = RealEstateTurnHandler(state, tools, session)
         handler.on_language_change = session.set_reply_language
         gate = TurnGate(state, handler, context, log_dialogue)
         guard = LLMOutputGuard(state, handler, log_dialogue)
+        gate.on_interrupt = session.cancel_pending_speech
+        guard.on_interrupt = session.cancel_pending_speech
         session.guard = guard
 
         # Register EVERY tool on every LLM service (the per-step subset is what the LLM is shown; _dispatch also
@@ -631,8 +642,19 @@ async def _run_real_estate_pipeline(
             session.register_tools_on(svc, all_tools)
         await session.update_tools(tools.tools_for_step(state.step))
 
+        audio_gate = AudioInputGate(state, tracker=tracker, echo_gate_secs=0.15)
+        t_in = transport.input()
+        if ENABLE_NOISE_CANCELLATION and hasattr(t_in, "_params") and getattr(t_in._params, "audio_in_filter", None) is None:
+            try:
+                from pipecat.audio.filters.rnnoise_filter import RNNoiseFilter
+                t_in._params.audio_in_filter = RNNoiseFilter()
+                logger.info("🛡️ RNNoise noise suppression enabled on RealEstate input transport")
+            except Exception as exc:
+                logger.warning(f"RNNoiseFilter unavailable: {exc}")
+
         processors = [
-            transport.input(),
+            t_in,
+            audio_gate,
             vad,
             stt,
             user_agg,
@@ -686,9 +708,7 @@ async def _run_real_estate_pipeline(
             state.intro_started_at = 0.0
             state.answered_at = time.time()
             state.last_activity_time = time.time()
-            log_dialogue("assistant", greeting)
-            context.add_message({"role": "assistant", "content": greeting})
-            # Interruptible so if the caller speaks during the intro, the agent stops immediately and listens.
+            # PlayoutTracker records greeting to transcript & context once actually played out.
             session.say(greeting, allow_interruptions=True)
 
         # ── watchdogs ──
@@ -779,9 +799,9 @@ _UNRESOLVED_DISPOSITIONS = (
 )
 
 _ALLOWED_LLM_DISPOSITIONS = {
-    "Qualified Lead",
-    "Advisor Callback Booked",
-    "Schedule Callback",
+    "Hot Intent Confirmed",
+    "Engaged Intent Unclear",
+    "Callback Requested",
     "Not Interested",
     "Wrong Number",
     "Do Not Call",
@@ -814,9 +834,9 @@ async def _classify_disconnect_with_llm(state: RealEstateState) -> bool:
     prompt = (
         "Classify the final call disposition from this real estate call transcript where the call ended/disconnected.\n"
         "Allowed dispositions:\n"
-        "- Qualified Lead: Customer gave all/most key property details and completed intake.\n"
-        "- Advisor Callback Booked: Customer expressed interest to sell/rent, shared partial details, asked for valuation/pricing, or asked for an advisor.\n"
-        "- Schedule Callback: Customer was busy or asked to call back later.\n"
+        "- Hot Intent Confirmed: Owner said sell or rent in their own words (or confirmed Yes/No on sell/rent intent) or completed intake.\n"
+        "- Engaged Intent Unclear: Owner engaged (asked a price/valuation or gave property details) without stating sell or rent (follow-up queue).\n"
+        "- Callback Requested: Owner was busy or asked to call back later.\n"
         "- Not Interested: Customer refused, said they don't want to sell/rent, already sold/rented, or have no property.\n"
         "- Wrong Number: Wrong person or wrong number.\n"
         "- Do Not Call: Customer asked not to call again / remove number.\n"

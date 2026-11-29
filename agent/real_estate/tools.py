@@ -415,9 +415,9 @@ def sell_or_rent_question(lang: str, has_loc: bool = True, loc: Optional[str] = 
 
     if has_loc:
         return (
-            "Were you looking to sell or rent it out?"
+            "May I know, are you considering selling or renting out this property? We at My Estate Finder offer complimentary property valuation to help you understand its current market value."
             if lang == "en"
-            else "Kya aap use sell karne ka plan kar rahe hain ya rent out?"
+            else "Kya main jaan sakti hoon, kya aap is property ko sell ya rent karne ka plan kar rahe hain? Hum My Estate Finder ki taraf se complimentary property valuation bhi offer karte hain taaki aapko iski current market value ka sahi idea mil sake."
         )
     return (
         "Do you own any property that you'd like to sell or rent out?"
@@ -768,7 +768,7 @@ class RealEstateTools:
                 )
             return (
                 "REJECTED: The caller only gave a brief greeting/acknowledgement and has NOT said whether they want to sell or rent. "
-                "Do NOT assume sale or rent. Ask: 'Were you looking to sell or rent it out?'"
+                "Do NOT assume sale or rent. Ask: 'May I know, are you considering selling or renting out this property? We at My Estate Finder offer complimentary property valuation to help you understand its current market value.'"
             )
         self.state.is_interested = True
         self._apply_standalone()
@@ -1441,7 +1441,7 @@ class RealEstateTools:
             q = next_field["question_en"] if self.state.reply_lang == "en" else next_field["question_hi"]
             return self._fast(q, f"Not all details are collected yet. Smoothly ask: '{q}'")
 
-        self.state.final_disposition = "Qualified Lead"
+        self.state.final_disposition = "Hot Intent Confirmed"
         prop_summary = self._build_property_summary()
         self.state.agent_summary = prop_summary or "All property details captured successfully"
         await self._go(RealEstateStep.CLOSING)
@@ -1505,7 +1505,7 @@ class RealEstateTools:
             )
         slot = f"{preferred_day or ''} {time_slot or ''}".strip() or "General"
         self.state.callback_time_slot = slot
-        self.state.final_disposition = "Schedule Callback"
+        self.state.final_disposition = "Callback Requested"
         prop_summary = self._build_property_summary()
         base = f"Callback scheduled for: {slot}"
         self.state.agent_summary = f"{base} | Details: {prop_summary}" if prop_summary else base
@@ -1559,7 +1559,8 @@ class RealEstateTools:
 
         self.state.advisor_handoff_reason = reason.strip()
         self.state.callback_time_slot = preferred_time
-        self.state.final_disposition = "Advisor Callback Booked"
+        has_clear_intent = bool(self.state.is_interested or (self.state.intent in ("sale", "sell", "rent", "lease")))
+        self.state.final_disposition = "Hot Intent Confirmed" if has_clear_intent else "Engaged Intent Unclear"
         prop_summary = self._build_property_summary()
         base = f"Advisor handoff booked: {reason}"
         self.state.agent_summary = f"{base} | Details: {prop_summary}" if prop_summary else base

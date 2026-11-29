@@ -128,9 +128,9 @@ export const CANONICAL_DISPOSITIONS = [
 ] as const;
 
 export const REAL_ESTATE_CANONICAL_DISPOSITIONS = [
-  'Qualified Lead',
-  'Schedule Callback',
-  'Advisor Callback Booked',
+  'Hot Intent Confirmed',
+  'Callback Requested',
+  'Engaged Intent Unclear',
   'WhatsApp Info Requested',
   'Not Interested',
   'Do Not Call',
@@ -156,11 +156,11 @@ export const matchCanonicalDisposition = (
   if (exactMatch) return exactMatch;
 
   // Real Estate Outcomes (Priority check)
-  if (upper.includes('QUALIFIED') || upper.includes('INTAKE COMPLETE') || upper.includes('DETAILS CAPTURED')) {
-    return 'Qualified Lead';
+  if (upper.includes('HOT INTENT') || upper.includes('QUALIFIED') || upper.includes('INTAKE COMPLETE') || upper.includes('DETAILS CAPTURED')) {
+    return 'Hot Intent Confirmed';
   }
-  if (upper.includes('ADVISOR') || upper.includes('HANDOFF') || upper.includes('VALUATION')) {
-    return 'Advisor Callback Booked';
+  if (upper.includes('ENGAGED') || upper.includes('INTENT UNCLEAR') || upper.includes('ADVISOR') || upper.includes('HANDOFF') || upper.includes('VALUATION')) {
+    return 'Engaged Intent Unclear';
   }
   if (upper.includes('WHATSAPP') || upper.includes('WA INFO') || upper.includes('BROCHURE')) {
     return 'WhatsApp Info Requested';
@@ -390,9 +390,9 @@ const normalizeContactStatus = (callStatus?: string, disposition?: string, attem
     canonical === 'Already Recharged' ||
     canonical === 'Willing To Pickup' ||
     canonical === 'Willing To Recharge' ||
-    canonical === 'Qualified Lead' ||
-    canonical === 'Advisor Callback Booked' ||
-    canonical === 'Schedule Callback' ||
+    canonical === 'Hot Intent Confirmed' ||
+    canonical === 'Engaged Intent Unclear' ||
+    canonical === 'Callback Requested' ||
     canonical === 'WhatsApp Info Requested' ||
     canonical === 'Not Interested' ||
     canonical === 'Interested (Disconnected)' ||

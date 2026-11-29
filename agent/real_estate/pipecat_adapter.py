@@ -28,18 +28,21 @@ from typing import Any, Callable, Dict, List, Optional
 
 from pipecat.adapters.llm.schemas.function_schema import FunctionSchema
 from pipecat.adapters.llm.schemas.tools_schema import ToolsSchema
+from pipecat.turns.user_start import MinWordsUserTurnStartStrategy
 from pipecat.frames.frames import (
     BotStartedSpeakingFrame,
     BotStoppedSpeakingFrame,
     EndFrame,
     Frame,
     FunctionCallsStartedFrame,
+    InputAudioRawFrame,
     InterruptionFrame,
     LLMContextFrame,
     LLMFullResponseEndFrame,
     LLMFullResponseStartFrame,
     LLMTextFrame,
     TTSSpeakFrame,
+    TTSTextFrame,
     TTSUpdateSettingsFrame,
     UserStartedSpeakingFrame,
     UserStoppedSpeakingFrame,
@@ -168,30 +171,62 @@ class SpeechHandle:
 # Processors
 # ──────────────────────────────────────────────────────────────────────────────
 class PlayoutTracker(FrameProcessor):
-    """Place AFTER transport.output(). Tracks when the bot really started / stopped talking on the line."""
+    """Place AFTER transport.output(). Tracks what the bot really started / stopped talking on the line."""
 
-    def __init__(self, state: RealEstateState, on_intro_completed: Optional[Callable[[], Any]] = None):
+    def __init__(
+        self,
+        state: RealEstateState,
+        on_intro_completed: Optional[Callable[[], Any]] = None,
+        context=None,
+        log_dialogue: Optional[Callable[[str, str], None]] = None,
+    ):
         super().__init__()
         self.state = state
         self.on_intro_completed = on_intro_completed
+        self.context = context
+        self.log_dialogue = log_dialogue
         self.speaking = False
         self._started_at = 0.0
         self._stopped_at = 0.0
         self._cond = asyncio.Condition()
+        self._spoken_chunks: List[str] = []
+        self._interrupted_this_turn = False
+
+    def _flush_spoken_turn(self, interrupted: bool = False):
+        spoken = " ".join(self._spoken_chunks).strip()
+        self._spoken_chunks.clear()
+        self._interrupted_this_turn = False
+        if not spoken:
+            return
+        self.state.last_bot_utterance = spoken
+        if self.log_dialogue:
+            self.log_dialogue("assistant", spoken)
 
     async def process_frame(self, frame: Frame, direction: FrameDirection):
         await super().process_frame(frame, direction)
         if isinstance(frame, BotStartedSpeakingFrame):
             self.speaking = True
             self._started_at = time.monotonic()
+            self._spoken_chunks.clear()
+            self._interrupted_this_turn = False
             if self.state.opening_speech_active and self.state.intro_started_at <= 0.0:
                 self.state.intro_started_at = self._started_at
             async with self._cond:
                 self._cond.notify_all()
+        elif isinstance(frame, TTSTextFrame):
+            chunk = (getattr(frame, "text", "") or "").strip()
+            if chunk:
+                self._spoken_chunks.append(chunk)
+                self.state.last_bot_utterance = " ".join(self._spoken_chunks)
+        elif isinstance(frame, InterruptionFrame):
+            if self.speaking:
+                self._interrupted_this_turn = True
+                self._flush_spoken_turn(interrupted=True)
         elif isinstance(frame, BotStoppedSpeakingFrame):
             self.speaking = False
             self._stopped_at = time.monotonic()
             self.state.last_agent_speech_end = time.time()
+            self._flush_spoken_turn(interrupted=self._interrupted_this_turn)
             if self.state.opening_speech_active and not self.state.user_speaking:
                 self.state.opening_speech_active = False
                 self.state.opening_speech_interrupted = False
@@ -255,6 +290,7 @@ class LLMOutputGuard(FrameProcessor):
         self._tool_seen = False
         self._end_evt = asyncio.Event()
         self._end_evt.set()
+        self.on_interrupt: Optional[Callable[[], Any]] = None
 
     async def wait_end(self, timeout: float = 1.5):
         try:
@@ -285,6 +321,8 @@ class LLMOutputGuard(FrameProcessor):
             self._buf.clear()
             self._end_evt.set()
             self.state.llm_busy_since = 0.0
+            if self.on_interrupt:
+                self.on_interrupt()
             await self.push_frame(frame, direction)
             return
 
@@ -294,7 +332,9 @@ class LLMOutputGuard(FrameProcessor):
             self._buf.clear()
             out = await self._finalize(full)
             if out:
-                await self.push_frame(LLMTextFrame(out), FrameDirection.DOWNSTREAM)
+                sentences = [s.strip() for s in re.split(r"(?<=[.!?।])\s+", out.strip()) if s.strip()]
+                for sent in (sentences or [out]):
+                    await self.push_frame(LLMTextFrame(sent), FrameDirection.DOWNSTREAM)
                 if getattr(self.state.step, "value", self.state.step) != "INTRODUCTION":
                     self.state.intro_completed = True
                     self.state.opening_speech_interrupted = False
@@ -347,8 +387,145 @@ class LLMOutputGuard(FrameProcessor):
         q = extract_question(clean)
         if q:
             self.state.last_agent_question = q
-        self.log_dialogue("assistant", clean)
+        # PlayoutTracker logs the actually played-out text after BotStoppedSpeakingFrame / InterruptionFrame.
         return prep_for_tts(clean)
+
+
+_UNFINISHED_TAIL_WORDS = {
+    "aur", "and", "ya", "or", "par", "but", "so", "toh", "matlab", "actually",
+    "uh", "um", "umm", "hmm", "hm", "er", "around", "lagbhag", "karib",
+    "और", "या", "पर", "लेकिन", "तो", "मतलब", "लगभग",
+}
+
+
+class AudioInputGate(FrameProcessor):
+    """Place right BEFORE vad. Suppresses incoming audio during non-interruptible closing and initial 0.15s echo burst."""
+
+    def __init__(self, state: RealEstateState, tracker: Optional[PlayoutTracker] = None, echo_gate_secs: float = 0.15):
+        super().__init__()
+        self.state = state
+        self.tracker = tracker
+        self.echo_gate_secs = echo_gate_secs
+
+    async def process_frame(self, frame: Frame, direction: FrameDirection):
+        await super().process_frame(frame, direction)
+        if isinstance(frame, InputAudioRawFrame):
+            if self.state.closing_spoken:
+                return
+            if (
+                self.tracker is not None
+                and self.tracker.speaking
+                and self.tracker._started_at > 0.0
+                and (time.monotonic() - self.tracker._started_at) < self.echo_gate_secs
+            ):
+                return
+        await self.push_frame(frame, direction)
+
+
+def _looks_unfinished(text: str) -> bool:
+    """Return True when a caller utterance looks paused mid-thought (e.g. '2 BHK... aur...', '1 crore...')."""
+    s = (text or "").strip()
+    if not s:
+        return False
+    if s.endswith(("...", "…", ",", "-", "—")):
+        return True
+    words = [w.strip(".,?!;:-।॥\"'").lower() for w in s.split() if w.strip(".,?!;:-।॥\"'")]
+    if not words:
+        return False
+    return words[-1] in _UNFINISHED_TAIL_WORDS
+
+
+_ECHO_STOP_WORDS = {
+    "hai", "hain", "aap", "aapki", "property", "sir", "ji", "haan", "yes", "no",
+    "the", "a", "an", "is", "are", "you", "your", "to", "in", "of", "on", "it",
+    "this", "for", "ke", "ki", "ka", "mein", "se", "ko", "ho", "aur", "and", "or",
+}
+
+
+def _is_bot_echo(text: str, state: Optional[RealEstateState]) -> bool:
+    """Detect when the bot's own TTS audio leaks back over the 8 kHz phone line and gets transcribed as user speech.
+
+    Compares ordered 2-word phrases and non-stop-word overlap against the active/just-finished bot utterance
+    so genuine caller replies containing common words ('hai', 'aap', 'property') are never dropped.
+    """
+    if not state or not text:
+        return False
+    bot_text = (getattr(state, "last_bot_utterance", None) or "").strip()
+    if not bot_text:
+        return False
+    # Only treat as echo while bot is speaking or within 0.5s after bot stopped speaking
+    recently_spoke = state.last_agent_speech_end > 0 and (time.time() - state.last_agent_speech_end) < 0.5
+    if not (state.opening_speech_active or recently_spoke or state.last_agent_speech_end == 0.0):
+        return False
+    u_words = [w.strip(".,?!;:-।॥\"'").lower() for w in text.split() if w.strip(".,?!;:-।॥\"'")]
+    b_words = [w.strip(".,?!;:-।॥\"'").lower() for w in bot_text.split() if w.strip(".,?!;:-।॥\"'")]
+    if len(u_words) < 2 or len(b_words) < 2:
+        return False
+    # Ordered bigram phrase match against bot_text
+    u_norm = " ".join(u_words)
+    b_norm = " ".join(b_words)
+    for i in range(len(u_words) - 1):
+        bigram = f"{u_words[i]} {u_words[i + 1]}"
+        if bigram in b_norm and not (u_words[i] in _ECHO_STOP_WORDS and u_words[i + 1] in _ECHO_STOP_WORDS):
+            return True
+    # Fallback: non-stop-word overlap >= 0.65 with at least 2 content words
+    u_content = [w for w in u_words if w not in _ECHO_STOP_WORDS]
+    if len(u_content) < 2:
+        return False
+    b_content = set(w for w in b_words if w not in _ECHO_STOP_WORDS)
+    overlap = sum(1 for w in u_content if w in b_content)
+    return (overlap / len(u_content)) >= 0.65
+
+
+_ALWAYS_INTERRUPT_WORDS = {
+    "wait", "stop", "hold", "ruko", "ruk", "thairo", "nahi", "nahin", "nhi", "no", "suno",
+    "रुको", "रुक", "ठहरो", "नहीं", "नही", "सुनो", "बंद",
+}
+
+
+class BackchannelAwareUserTurnStartStrategy(MinWordsUserTurnStartStrategy):
+    """Requires >= min_words non-backchannel, non-echo words (or an explicit stop/hold word) to interrupt the bot."""
+
+    def __init__(
+        self,
+        *,
+        min_words: int = 2,
+        backchannel_window: float = 0.6,
+        state: Optional[RealEstateState] = None,
+        use_interim: bool = True,
+        **kwargs,
+    ):
+        super().__init__(min_words=min_words, use_interim=use_interim, **kwargs)
+        self._backchannel_window = backchannel_window
+        self._state = state
+        self._bot_started_at = 0.0
+
+    async def _handle_bot_started_speaking(self, frame):
+        self._bot_started_at = time.monotonic()
+        await super()._handle_bot_started_speaking(frame)
+
+    async def _handle_transcription(self, frame):
+        if self._bot_speaking:
+            from .agent import _is_neutral_utterance
+            text = (getattr(frame, "text", "") or "").strip()
+            try:
+                if _is_bot_echo(text, self._state):
+                    await self.trigger_reset_aggregation()
+                    return
+            except Exception as e:
+                logger.debug(f"Echo check skipped in start strategy: {e}")
+            tokens = [w.strip(".,?!;:-।॥\"'").lower() for w in text.split() if w.strip(".,?!;:-।॥\"'")]
+            if tokens and any(tok in _ALWAYS_INTERRUPT_WORDS for tok in tokens):
+                await self.report_user_turn_started()
+                return
+            if _is_neutral_utterance(text):
+                await self.trigger_reset_aggregation()
+                return
+            if self._backchannel_window > 0 and (time.monotonic() - self._bot_started_at) < self._backchannel_window:
+                if len(tokens) <= 2:
+                    await self.trigger_reset_aggregation()
+                    return
+        await super()._handle_transcription(frame)
 
 
 class TurnGate(FrameProcessor):
@@ -366,11 +543,15 @@ class TurnGate(FrameProcessor):
         self.log_dialogue = log_dialogue
         self._seen_user_msgs = 0
         self._last_user_text = ""
-        # _trim_context() drops old messages, so the number of user messages left in the context is NOT a running
-        # turn counter. Every user message trimmed away is added here so (count in context + dropped) keeps growing
-        # by exactly one per real caller turn. Without it, after the first trim every later turn looked "old" and the
-        # whole deterministic layer (IVR check, hold, language switch, push_user_text, step refresh) was skipped.
         self._dropped_users = 0
+        self._pending_turn_task: Optional[asyncio.Task] = None
+        self._delayed_once_text: str = ""
+        self.on_interrupt: Optional[Callable[[], Any]] = None
+
+    def _cancel_pending_turn(self):
+        if self._pending_turn_task and not self._pending_turn_task.done():
+            self._pending_turn_task.cancel()
+        self._pending_turn_task = None
 
     @staticmethod
     def _role_of(m) -> Optional[str]:
@@ -384,8 +565,13 @@ class TurnGate(FrameProcessor):
 
         # Live caller-activity tracking for the silence watchdog (a long answer must not trigger "are you there?").
         if isinstance(frame, UserStartedSpeakingFrame):
+            self._cancel_pending_turn()
             self.state.user_speaking = True
             self.state.last_activity_time = time.time()
+        elif isinstance(frame, InterruptionFrame):
+            self._cancel_pending_turn()
+            if self.on_interrupt:
+                self.on_interrupt()
             if not self.state.intro_completed and (
                 self.state.opening_speech_active
                 or getattr(self.state.step, "value", self.state.step) == "INTRODUCTION"
@@ -424,24 +610,51 @@ class TurnGate(FrameProcessor):
                 is_new_turn = n_user > self._seen_user_msgs
                 is_updated_turn = (n_user == self._seen_user_msgs and bool(text) and text != self._last_user_text)
                 if is_new_turn or is_updated_turn:  # a NEW or updated caller turn (including speculative frames)
-                    self._seen_user_msgs = n_user
-                    if text:
-                        self._last_user_text = text
-                        self.state.last_activity_time = time.time()
-                        self.log_dialogue("customer", text)
-                        try:
-                            handled = await self.handler.handle_turn(text)
-                        except Exception as e:  # never let a bug in a shortcut kill the call
-                            logger.error(f"Turn handler crashed, falling back to LLM: {e}", exc_info=True)
-                            handled = False
-                        if handled:
-                            logger.info("🛑 Turn handled deterministically -> LLM skipped")
-                            return
-                    else:
+                    if not text:
                         return  # empty transcript: nothing to answer
+                    if _looks_unfinished(text) and text != self._delayed_once_text and not self.state.closing_spoken:
+                        self._cancel_pending_turn()
+                        self._delayed_once_text = text
+
+                        async def _flush_delayed(f=frame, d=direction, t=text, nu=n_user):
+                            try:
+                                from .config import UNFINISHED_TURN_GRACE_SECS
+                                await asyncio.sleep(UNFINISHED_TURN_GRACE_SECS)
+                                await self._dispatch_user_turn(f, d, t, nu)
+                            except asyncio.CancelledError:
+                                pass
+
+                        self._pending_turn_task = asyncio.create_task(_flush_delayed())
+                        return
+                    self._cancel_pending_turn()
+                    await self._dispatch_user_turn(frame, direction, text, n_user)
+                    return
             self._trim_context()
             self.state.llm_busy_since = time.time()   # LLM is now working on this turn (cleared in LLMOutputGuard)
 
+        await self.push_frame(frame, direction)
+
+    async def _dispatch_user_turn(self, frame: Frame, direction: FrameDirection, text: str, n_user: int):
+        try:
+            if _is_bot_echo(text, self.state):
+                logger.info(f"🔇 Suppressed bot echo transcript: '{text}'")
+                return
+        except Exception as e:
+            logger.debug(f"Echo check skipped in TurnGate: {e}")
+        self._seen_user_msgs = n_user
+        self._last_user_text = text
+        self.state.last_activity_time = time.time()
+        self.log_dialogue("customer", text)
+        try:
+            handled = await self.handler.handle_turn(text)
+        except Exception as e:  # never let a bug in a shortcut kill the call
+            logger.error(f"Turn handler crashed, falling back to LLM: {e}", exc_info=True)
+            handled = False
+        if handled:
+            logger.info("🛑 Turn handled deterministically -> LLM skipped")
+            return
+        self._trim_context()
+        self.state.llm_busy_since = time.time()
         await self.push_frame(frame, direction)
 
     def _trim_context(self):
@@ -490,6 +703,16 @@ class PipecatSession:
         self._current_tool_names: set = set()
         self._speak_q: "asyncio.Queue[Optional[Frame]]" = asyncio.Queue()
         self._speaker_task: Optional[asyncio.Task] = None
+        self._turn_epoch: int = 0
+
+    def cancel_pending_speech(self):
+        """Invalidate in-flight fast-reply closures and flush queued TTS frames on interruption."""
+        self._turn_epoch += 1
+        while not self._speak_q.empty():
+            try:
+                self._speak_q.get_nowait()
+            except asyncio.QueueEmpty:
+                break
 
     # tools.py reads `self.agent.session`
     @property
@@ -535,14 +758,16 @@ class PipecatSession:
         self.context.set_tools(ToolsSchema(standard_tools=schemas) if schemas else ToolsSchema(standard_tools=[]))
 
     def say(self, text: str, audio=None, allow_interruptions: bool = True) -> SpeechHandle:
-        """Queue a line for TTS. `audio` (pre-rendered frames) is accepted for API compatibility but ignored."""
+        """Queue a line for TTS sentence-by-sentence so playout & interruption truncation stay accurate."""
         spoken = prep_for_tts(text)
         handle = SpeechHandle(self.tracker, spoken)
         if spoken:
-            frame = TTSSpeakFrame(spoken)
-            if not allow_interruptions:
-                frame.interruptible = False  # closing line: a "haan haan" backchannel must not cut it off
-            self._speak_q.put_nowait(frame)
+            sentences = [s.strip() for s in re.split(r"(?<=[.!?।])\s+", spoken.strip()) if s.strip()]
+            for sent in (sentences or [spoken]):
+                frame = TTSSpeakFrame(sent)
+                if not allow_interruptions:
+                    frame.interruptible = False  # closing line: a "haan haan" backchannel must not cut it off
+                self._speak_q.put_nowait(frame)
         return handle
 
     async def interrupt(self):
@@ -587,6 +812,7 @@ class PipecatSession:
         sig = inspect.signature(fn)
         accepts_kwargs = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values())
         kwargs = args if accepts_kwargs else {k: v for k, v in args.items() if k in sig.parameters}
+        epoch = self._turn_epoch
         logger.info(f"🔧 Tool call: {name}({kwargs})")
         try:
             result = await fn(**kwargs)
@@ -610,8 +836,10 @@ class PipecatSession:
                 reply = f"{pre} {reply}"
             logger.info(f"⚡ FAST_REPLY (2nd LLM call skipped): '{reply}'")
 
-            async def _speak_after_context_update(text=reply):
-                self.log_dialogue("assistant", text)
+            async def _speak_after_context_update(text=reply, expected_epoch=epoch):
+                if expected_epoch != self._turn_epoch:
+                    logger.info(f"🔇 Dropped stale fast reply after interruption: '{text}'")
+                    return
                 self.say(text)
 
             await params.result_callback(

@@ -199,3 +199,50 @@ def test_turn_counter_survives_context_trim():
         gate.context.msgs.append({"role": "assistant", "content": "tool-call"})
         gate.context.msgs.append({"role": "tool", "content": "r"})
     assert new_turns == 30
+
+
+# ---- 9. Backchannel strategy, echo check, and TurnGate interruption tests ---------------------------
+def test_backchannel_strategy_and_echo_check():
+    import asyncio
+    try:
+        import pytest
+        pytest.importorskip("pipecat")
+    except ImportError:
+        pass
+    from pipecat.frames.frames import BotStartedSpeakingFrame, BotStoppedSpeakingFrame, TranscriptionFrame
+    from .state import RealEstateState
+    from . import pipecat_adapter as PA
+
+    async def _run():
+        st = RealEstateState()
+        st.last_bot_utterance = "Were you looking to sell or rent it out?"
+        st.opening_speech_active = True
+
+        # Echo check: ordered echo matches, genuine replies with stop words do NOT
+        assert PA._is_bot_echo("looking to sell or rent", st) is True
+        assert PA._is_bot_echo("Haan property sell karni hai", st) is False
+        assert PA._is_bot_echo("Aap property ke liye call kar rahe hain?", st) is False
+
+        strat = PA.BackchannelAwareUserTurnStartStrategy(min_words=2, backchannel_window=0.0, state=st, use_interim=True)
+        started, reset = [], []
+        strat.report_user_turn_started = lambda: asyncio.sleep(0, result=started.append(True))
+        strat.trigger_reset_aggregation = lambda: asyncio.sleep(0, result=reset.append(True))
+
+        await strat.process_frame(BotStartedSpeakingFrame())
+        # Neutral backchannels and echo are ignored
+        await strat.process_frame(TranscriptionFrame(text="haan", user_id="u1", timestamp="0"))
+        await strat.process_frame(TranscriptionFrame(text="okay", user_id="u1", timestamp="1"))
+        await strat.process_frame(TranscriptionFrame(text="looking to sell", user_id="u1", timestamp="2"))
+        assert len(started) == 0 and len(reset) == 3
+
+        # 1-word stop words & multi-word real speech interrupt
+        await strat.process_frame(TranscriptionFrame(text="ruko", user_id="u1", timestamp="3"))
+        await strat.process_frame(TranscriptionFrame(text="Wait which property", user_id="u1", timestamp="4"))
+        assert len(started) == 2
+
+        # When bot is silent, 1-word answers work
+        await strat.process_frame(BotStoppedSpeakingFrame())
+        await strat.process_frame(TranscriptionFrame(text="Yes", user_id="u1", timestamp="5"))
+        assert len(started) == 3
+
+    asyncio.run(_run())

@@ -272,7 +272,7 @@ export const RecentCalls: React.FC<RecentCallsProps> = ({ calls, onSelectCall })
                 const normStatus = normalizeStatus(call.status, rawResult);
 
                 const resultText = isRealEstateCall
-                  ? (rawResult || (normStatus === 'SUCCESSFUL' ? 'Qualified Lead' : (normStatus === 'NO_ANSWER' ? 'Not Connected (No Answer)' : 'Abruptly Disconnected Call')))
+                  ? (rawResult || (normStatus === 'SUCCESSFUL' ? 'Hot Intent Confirmed' : (normStatus === 'NO_ANSWER' ? 'Not Connected (No Answer)' : 'Abruptly Disconnected Call')))
                   : (rawResult
                     ? matchCanonicalDisposition(rawResult, call.duration_seconds, call.status)
                     : (normStatus === 'SUCCESSFUL' ? 'Confirmed For Pickup' : (normStatus === 'NO_ANSWER' ? 'Not Connected (No Answer)' : 'Not Connected (Failed)')));

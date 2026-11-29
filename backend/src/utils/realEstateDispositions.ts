@@ -4,9 +4,9 @@
  */
 
 export const REAL_ESTATE_CANONICAL_DISPOSITIONS = [
-  'Qualified Lead',
-  'Schedule Callback',
-  'Advisor Callback Booked',
+  'Hot Intent Confirmed',
+  'Callback Requested',
+  'Engaged Intent Unclear',
   'WhatsApp Info Requested',
   'Not Interested',
   'Do Not Call',
@@ -23,7 +23,7 @@ export type RealEstateCanonicalDisposition = typeof REAL_ESTATE_CANONICAL_DISPOS
  * Lead is closed, no automatic redialing needed.
  */
 export const TERMINAL_RE_DISPOSITIONS: RealEstateCanonicalDisposition[] = [
-  'Qualified Lead',
+  'Hot Intent Confirmed',
   'Not Interested',
   'Do Not Call',
   'Wrong Number',
@@ -33,8 +33,8 @@ export const TERMINAL_RE_DISPOSITIONS: RealEstateCanonicalDisposition[] = [
  * Retriable / Actionable dispositions - Follow-up needed or eligible for retry.
  */
 export const ACTIONABLE_RE_DISPOSITIONS: RealEstateCanonicalDisposition[] = [
-  'Schedule Callback',
-  'Advisor Callback Booked',
+  'Callback Requested',
+  'Engaged Intent Unclear',
   'WhatsApp Info Requested',
   'Not Connected (No Answer)',
   'Abruptly Disconnected Call',
@@ -189,8 +189,10 @@ export function matchRealEstateDisposition(
     return 'Not Interested';
   }
 
-  // 5. Advisor Callback Booked (Handoff / Impatience / Valuation / Pricing / Interested Partial Details)
+  // 5. Engaged Intent Unclear (Engaged: asked price/valuation or gave details without stating sell/rent)
   if (
+    upper.includes('ENGAGED') ||
+    upper.includes('INTENT UNCLEAR') ||
     upper.includes('ADVISOR') ||
     upper.includes('HANDOFF') ||
     upper.includes('HUMAN') ||
@@ -200,13 +202,12 @@ export function matchRealEstateDisposition(
     summaryUpper.includes('ADVISOR') ||
     summaryUpper.includes('VALUATION') ||
     summaryUpper.includes('PRICING') ||
-    upper.includes('PARTIAL') ||
-    (!upper.includes('NOT INTERESTED') && upper.includes('INTERESTED'))
+    upper.includes('PARTIAL')
   ) {
-    return 'Advisor Callback Booked';
+    return 'Engaged Intent Unclear';
   }
 
-  // 6. Schedule Callback
+  // 6. Callback Requested
   if (
     upper.includes('CALLBACK') ||
     upper.includes('CALL BACK') ||
@@ -218,7 +219,7 @@ export function matchRealEstateDisposition(
     upper.includes('BUSY') ||
     upper.includes('SCHEDULE')
   ) {
-    return 'Schedule Callback';
+    return 'Callback Requested';
   }
 
   // 7. Abrupt Disconnect (Early hang-up with no interest or property details captured)
@@ -233,15 +234,17 @@ export function matchRealEstateDisposition(
     return 'Abruptly Disconnected Call';
   }
 
-  // 8. Qualified Lead: requires positive interest and complete qualification without early disconnect
-  // NEVER classify as Qualified Lead simply because "residential", "commercial", or partial details appeared
+  // 8. Hot Intent Confirmed: owner said sell or rent in their own words (or Yes/No) / completed intake
   if (
+    upper === 'HOT INTENT CONFIRMED' ||
+    upper.includes('HOT INTENT') ||
     upper === 'QUALIFIED LEAD' ||
     upper === 'QUALIFIED' ||
     upper.includes('INTAKE COMPLETE') ||
-    upper === 'ALL DETAILS CAPTURED'
+    upper === 'ALL DETAILS CAPTURED' ||
+    (!upper.includes('NOT INTERESTED') && upper.includes('INTERESTED'))
   ) {
-    return 'Qualified Lead';
+    return 'Hot Intent Confirmed';
   }
 
   // 9. Technical: Not Connected / No Answer (only when call duration is 0s)
