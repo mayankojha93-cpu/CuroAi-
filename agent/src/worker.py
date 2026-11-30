@@ -301,6 +301,7 @@ async def run_airtel_pipeline(
         llm_services = _build_llm_services()
         llm = _wrap_llm(llm_services)
         tts_provider = extract_tts_provider(metadata)
+        logger.info(f"🔊 Using TTS provider: {tts_provider}")
         tts = _build_tts(aiohttp_session, state.reply_lang, tts_provider)
 
         context = LLMContext(messages=[{"role": "system", "content": get_step_instructions(state)}])

@@ -16,6 +16,7 @@ import { s3Service } from './services/s3Service.js';
 import { authRouter } from './routes/auth.js';
 import { campaignsRouter } from './routes/campaigns.js';
 import { billingRouter } from './routes/billing.js';
+import { settingsRouter } from './routes/settings.js';
 import { realEstateRouter } from './routes/realEstate.js';
 import { logisticsRouter } from './routes/logistics.js';
 import { requireAuth } from './middleware/auth.js';
@@ -91,6 +92,7 @@ app.use(logisticsRouter);
 app.use(requireAuth, callsRouter);
 app.use(requireAuth, campaignsRouter);
 app.use(requireAuth, billingRouter);
+app.use(requireAuth, settingsRouter);
 
 // 404 handler
 app.use((req: Request, res: Response) => {

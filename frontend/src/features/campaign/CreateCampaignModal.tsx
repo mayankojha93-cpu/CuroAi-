@@ -133,8 +133,6 @@ export const CreateCampaignModal: React.FC<CreateCampaignModalProps> = ({
     isRealEstate ? REAL_ESTATE_SCRIPT_PRESETS[0].id : 'delhi-routine'
   );
   const [language, setLanguage] = useState(() => (isRealEstate ? 'en-IN' : 'hi-IN'));
-  const [voicePipeline, setVoicePipeline] = useState(() => (isRealEstate ? 'Sarvam AI (Priya - en-IN)' : 'Sarvam AI (Priya - hi-IN)'));
-  const [ttsProvider, setTtsProvider] = useState<string>('sarvam');
 
   // Schedule
   const [scheduleStartTime, setScheduleStartTime] = useState('09:00');
@@ -172,13 +170,11 @@ export const CreateCampaignModal: React.FC<CreateCampaignModalProps> = ({
         if (!REAL_ESTATE_SCRIPT_PRESETS.some((p) => p.id === selectedScriptId)) {
           setSelectedScriptId(REAL_ESTATE_SCRIPT_PRESETS[0].id);
         }
-        setVoicePipeline('Sarvam AI (Priya - hi-IN)');
         setExpectedDispositions(REAL_ESTATE_DISPOSITIONS);
       } else {
         if (!SCRIPT_PRESETS.some((p) => p.id === selectedScriptId)) {
           setSelectedScriptId(SCRIPT_PRESETS[0].id);
         }
-        setVoicePipeline('Sarvam AI (Priya - hi-IN)');
         setExpectedDispositions(CANONICAL_DISPOSITIONS);
       }
     }
@@ -269,8 +265,6 @@ export const CreateCampaignModal: React.FC<CreateCampaignModalProps> = ({
         description: description.trim() || undefined,
         script: selectedPreset.prompt,
         language,
-        voice_pipeline: voicePipeline,
-        tts_provider: ttsProvider,
         schedule_start_time: scheduleStartTime,
         schedule_end_time: scheduleEndTime,
         operating_days: operatingDays,
@@ -296,7 +290,6 @@ export const CreateCampaignModal: React.FC<CreateCampaignModalProps> = ({
       setDescription('');
       setSelectedScriptId(isRealEstate ? REAL_ESTATE_SCRIPT_PRESETS[0].id : 'delhi-routine');
       setLanguage(isRealEstate ? 'en-IN' : 'hi-IN');
-      setVoicePipeline(isRealEstate ? 'Sarvam AI (Shubh - en-IN)' : 'Sarvam AI (Priya - hi-IN)');
       setExpectedDispositions(isRealEstate ? REAL_ESTATE_DISPOSITIONS : CANONICAL_DISPOSITIONS);
       setFileName('');
       setFileRawContent('');
@@ -548,56 +541,6 @@ export const CreateCampaignModal: React.FC<CreateCampaignModalProps> = ({
                   <option value="hi-IN" style={{ background: '#0B0F17' }}>Hinglish</option>
                 </select>
               </div>
-
-              <div>
-                <label style={labelStyle}>Voice Pipeline</label>
-                <select
-                  value={voicePipeline}
-                  onChange={(e) => setVoicePipeline(e.target.value)}
-                  style={{
-                    ...inputStyle,
-                    cursor: 'pointer',
-                  }}
-                >
-                  {isRealEstate ? (
-                    <>
-                      <option value="Sarvam AI (Shubh - en-IN)" style={{ background: '#0B0F17' }}>Curoai 2026-0.3</option>
-                      <option value="Sarvam AI (Arvind - hi-IN)" style={{ background: '#0B0F17' }}>Curoai 2026-0.3</option>
-                      <option value="Sarvam AI (Priya - hi-IN)" style={{ background: '#0B0F17' }}>Curoai 2026-0.2</option>
-                      <option value="OpenAI Realtime (Alloy)" style={{ background: '#0B0F17' }}>Curoai 2026-0.4</option>
-                      <option value="OpenAI Realtime (Echo)" style={{ background: '#0B0F17' }}>Curoai 2026-0.5</option>
-                      <option value="ElevenLabs (Rachel - Expressive)" style={{ background: '#0B0F17' }}>Curoai 2026-0.6</option>
-                    </>
-                  ) : (
-                    <>
-                      <option value="Sarvam AI (Priya - hi-IN)" style={{ background: '#0B0F17' }}>Curoai 2026-0.2</option>
-                      <option value="Sarvam AI (Shubh - en-IN)" style={{ background: '#0B0F17' }}>Curoai 2026-0.3</option>
-                      <option value="Sarvam AI (Arvind - hi-IN)" style={{ background: '#0B0F17' }}>Curoai 2026-0.3</option>
-                      <option value="OpenAI Realtime (Alloy)" style={{ background: '#0B0F17' }}>Curoai 2026-0.4</option>
-                      <option value="OpenAI Realtime (Echo)" style={{ background: '#0B0F17' }}>Curoai 2026-0.5</option>
-                      <option value="ElevenLabs (Rachel - Expressive)" style={{ background: '#0B0F17' }}>Curoai 2026-0.6</option>
-                    </>
-                  )}
-                </select>
-              </div>
-            </div>
-
-            <div>
-              <label style={labelStyle}>TTS Provider</label>
-              <select
-                value={ttsProvider}
-                onChange={(e) => setTtsProvider(e.target.value)}
-                style={{
-                  ...inputStyle,
-                  cursor: 'pointer',
-                }}
-              >
-                <option value="sarvam" style={{ background: '#0B0F17' }}>Sarvam AI (Default)</option>
-                <option value="indic_tiny" style={{ background: '#0B0F17' }}>Indic Tiny TTS (Hindi + English)</option>
-                <option value="elevenlabs" style={{ background: '#0B0F17' }}>ElevenLabs</option>
-                <option value="smallest" style={{ background: '#0B0F17' }}>Smallest AI</option>
-                <option value="soniox" style={{ background: '#0B0F17' }}>Soniox</option>
-              </select>
             </div>
           </div>
 
