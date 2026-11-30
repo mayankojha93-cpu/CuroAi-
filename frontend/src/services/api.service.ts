@@ -325,7 +325,7 @@ export async function fetchSettings(settingsToken: string): Promise<{ tts_provid
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     const error = new Error(err.error || 'Failed to load settings') as Error & { code?: string };
-    error.code = err.code || (res.status === 401 ? 'SETTINGS_LOCKED' : undefined);
+    error.code = err.code || (res.status === 401 || res.status === 403 ? 'SETTINGS_LOCKED' : undefined);
     throw error;
   }
   return res.json();
@@ -346,7 +346,7 @@ export async function updateSettings(
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     const error = new Error(err.error || `Failed to save settings: ${res.statusText}`) as Error & { code?: string };
-    error.code = err.code || (res.status === 401 ? 'SETTINGS_LOCKED' : undefined);
+    error.code = err.code || (res.status === 401 || res.status === 403 ? 'SETTINGS_LOCKED' : undefined);
     throw error;
   }
   return res.json();
@@ -368,7 +368,7 @@ export async function changeSettingsPassword(
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     const error = new Error(err.error || 'Failed to update password') as Error & { code?: string };
-    error.code = err.code || (res.status === 401 && err.code === 'SETTINGS_LOCKED' ? 'SETTINGS_LOCKED' : undefined);
+    error.code = err.code || (err.code === 'SETTINGS_LOCKED' ? 'SETTINGS_LOCKED' : undefined);
     throw error;
   }
   return res.json();

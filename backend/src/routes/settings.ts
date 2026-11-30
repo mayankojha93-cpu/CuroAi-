@@ -10,18 +10,18 @@ export const settingsRouter = Router();
 function requireSettingsUnlock(req: Request, res: Response, next: NextFunction): void {
   const token = String(req.headers['x-settings-token'] || '').trim();
   if (!token) {
-    res.status(401).json({ error: 'Settings locked. Password verification required.', code: 'SETTINGS_LOCKED' });
+    res.status(403).json({ error: 'Settings locked. Password verification required.', code: 'SETTINGS_LOCKED' });
     return;
   }
   try {
     const decoded = jwt.verify(token, env.JWT_SECRET) as { scope?: string };
     if (decoded?.scope !== 'settings:unlock') {
-      res.status(401).json({ error: 'Invalid settings token.', code: 'SETTINGS_LOCKED' });
+      res.status(403).json({ error: 'Invalid settings token.', code: 'SETTINGS_LOCKED' });
       return;
     }
     next();
   } catch {
-    res.status(401).json({ error: 'Settings session expired. Please enter password again.', code: 'SETTINGS_LOCKED' });
+    res.status(403).json({ error: 'Settings session expired. Please enter password again.', code: 'SETTINGS_LOCKED' });
   }
 }
 
@@ -38,7 +38,7 @@ settingsRouter.post(
     try {
       const valid = await settingsService.verifySettingsPassword(req.body.password);
       if (!valid) {
-        res.status(401).json({ error: 'Incorrect password' });
+        res.status(403).json({ error: 'Incorrect password' });
         return;
       }
       const settingsToken = jwt.sign(
@@ -100,7 +100,7 @@ settingsRouter.put(
         req.body.newPassword
       );
       if (!updated) {
-        res.status(401).json({ error: 'Current password is incorrect' });
+        res.status(403).json({ error: 'Current password is incorrect' });
         return;
       }
       res.json({ success: true });
