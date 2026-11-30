@@ -305,6 +305,27 @@ export async function fetchBillingBalance(): Promise<{ available_credits: number
   return res.json();
 }
 
+export async function fetchSettings(): Promise<{ tts_provider: string }> {
+  const res = await authFetch(`${API_BASE}/api/settings`);
+  if (!res.ok) {
+    return { tts_provider: 'sarvam' };
+  }
+  return res.json();
+}
+
+export async function updateSettings(payload: { tts_provider: string }): Promise<{ tts_provider: string }> {
+  const res = await authFetch(`${API_BASE}/api/settings`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || `Failed to save settings: ${res.statusText}`);
+  }
+  return res.json();
+}
+
 /**
  * Adds credits to billing balance (+1000, +5000, +10000)
  */

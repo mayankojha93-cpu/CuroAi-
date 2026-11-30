@@ -32,14 +32,6 @@ const LANGUAGES = [
   { id: 'hinglish', label: 'Hinglish' },
 ];
 
-const PIPELINES = [
-  { id: 'sarvam_priya', value: 'Sarvam AI (Priya - hi-IN)', label: 'Curoai 2026-0.2' },
-  { id: 'sarvam_shubh', value: 'Sarvam AI (Shubh - en-IN)', label: 'Curoai 2026-0.3' },
-  { id: 'openai_alloy', value: 'OpenAI Realtime (Alloy)', label: 'Curoai 2026-0.4' },
-  { id: 'openai_echo', value: 'OpenAI Realtime (Echo)', label: 'Curoai 2026-0.5' },
-  { id: 'elevenlabs', value: 'ElevenLabs (Rachel - Expressive)', label: 'Curoai 2026-0.6' },
-];
-
 export const TestCallView: React.FC<TestCallViewProps> = ({ onSelectCall }) => {
   const { user } = useAuth();
   const assignedPipeline = user?.assigned_pipeline || 'airtel';
@@ -71,22 +63,16 @@ export const TestCallView: React.FC<TestCallViewProps> = ({ onSelectCall }) => {
     isRealEstate ? 'My Estate Finder — Property Intake (Priya)' : 'Airtel Wi-Fi Router Return'
   );
   const [selectedLanguage, setSelectedLanguage] = useState(() => 'English');
-  const [selectedPipeline, setSelectedPipeline] = useState(() =>
-    'Sarvam AI (Priya - hi-IN)'
-  );
-  const [ttsProvider, setTtsProvider] = useState<string>('sarvam');
 
   useEffect(() => {
     if (isRealEstate) {
       setSelectedScript('My Estate Finder — Property Intake (Priya)');
       setCompanyName('My Estate Finder');
-      setSelectedPipeline('Sarvam AI (Priya - hi-IN)');
       setSelectedLanguage('English');
       setPropertyLocation('DLF Phase 5, Sector 54, Gurgaon');
     } else {
       setSelectedScript('Airtel Wi-Fi Router Return');
       setCompanyName('Airtel Telecom');
-      setSelectedPipeline('Sarvam AI (Priya - hi-IN)');
       setSelectedLanguage('English');
       setPropertyLocation('');
     }
@@ -101,20 +87,16 @@ export const TestCallView: React.FC<TestCallViewProps> = ({ onSelectCall }) => {
     if (found) {
       setCompanyName(found.defaultOrg);
       if (found.id === 'my_estate_finder') {
-        setSelectedPipeline('Sarvam AI (Priya - hi-IN)');
         setSelectedLanguage('English');
         setPropertyLocation('DLF Phase 5, Sector 54, Gurgaon');
-      } else if (found.id === 'airtel_return') {
-        setSelectedPipeline('Sarvam AI (Priya - hi-IN)');
       }
     }
   };
 
-  const applyPreset = (preset: { phone: string; name: string; script: string; pipeline: string; company: string; location?: string; language?: string }) => {
+  const applyPreset = (preset: { phone: string; name: string; script: string; pipeline?: string; company: string; location?: string; language?: string }) => {
     setPhone(preset.phone);
     setCustomerName(preset.name);
     setSelectedScript(preset.script);
-    setSelectedPipeline(preset.pipeline);
     setCompanyName(preset.company);
     if (preset.location !== undefined) {
       setPropertyLocation(preset.location);
@@ -188,8 +170,6 @@ export const TestCallView: React.FC<TestCallViewProps> = ({ onSelectCall }) => {
         company_name: org,
         script: scriptKey,
         language: langCode,
-        voice_pipeline: selectedPipeline,
-        tts_provider: ttsProvider,
         property_location: propertyLocation.trim() || undefined,
         address: propertyLocation.trim() || undefined,
         category: isRealEstate && propertyCategory !== 'Not Specified' ? propertyCategory : undefined,
@@ -755,69 +735,6 @@ export const TestCallView: React.FC<TestCallViewProps> = ({ onSelectCall }) => {
                     </select>
                     <ChevronDown size={14} color="#64748B" style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
                   </div>
-                </div>
-              </div>
-
-              {/* Voice Pipeline */}
-              <div>
-                <label style={{ display: 'block', fontSize: '0.82rem', color: '#94A3B8', fontWeight: 600, marginBottom: 8 }}>
-                  Voice Pipeline
-                </label>
-                <div style={{ position: 'relative' }}>
-                  <select
-                    value={selectedPipeline}
-                    onChange={(e) => setSelectedPipeline(e.target.value)}
-                    style={{
-                      width: '100%',
-                      background: '#070A12',
-                      border: '1px solid rgba(255, 255, 255, 0.08)',
-                      borderRadius: 8,
-                      color: '#FFFFFF',
-                      fontSize: '0.85rem',
-                      padding: '11px 32px 11px 14px',
-                      outline: 'none',
-                      appearance: 'none',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    {PIPELINES.map((p) => (
-                      <option key={p.id} value={p.value} style={{ background: '#0B0F19', color: '#FFFFFF' }}>
-                        {p.label}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown size={14} color="#64748B" style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
-                </div>
-              </div>
-
-              {/* TTS Provider */}
-              <div>
-                <label style={{ display: 'block', fontSize: '0.82rem', color: '#94A3B8', fontWeight: 600, marginBottom: 8 }}>
-                  TTS Provider
-                </label>
-                <div style={{ position: 'relative' }}>
-                  <select
-                    value={ttsProvider}
-                    onChange={(e) => setTtsProvider(e.target.value)}
-                    style={{
-                      width: '100%',
-                      padding: '10px 36px 10px 14px',
-                      borderRadius: '10px',
-                      background: '#0F172A',
-                      border: '1px solid rgba(255, 255, 255, 0.1)',
-                      color: '#F8FAFC',
-                      fontSize: '0.88rem',
-                      appearance: 'none',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    <option value="sarvam">Sarvam AI (Default)</option>
-                    <option value="indic_tiny">Indic Tiny TTS (Hindi + English)</option>
-                    <option value="elevenlabs">ElevenLabs</option>
-                    <option value="smallest">Smallest AI</option>
-                    <option value="soniox">Soniox</option>
-                  </select>
-                  <ChevronDown size={14} color="#64748B" style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
                 </div>
               </div>
 

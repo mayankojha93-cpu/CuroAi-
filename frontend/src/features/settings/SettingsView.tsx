@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { 
   Server, 
   PhoneCall, 
@@ -7,6 +7,7 @@ import {
   Volume2
 } from 'lucide-react';
 import type { SystemHealth, AuthUser } from '../../types';
+import { fetchSettings, updateSettings } from '../../services/api.service';
 
 interface SettingsViewProps {
   health: SystemHealth | null;
@@ -14,14 +15,41 @@ interface SettingsViewProps {
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({ health, user }) => {
-  const [telephonyProvider, setTelephonyProvider] = useState<'exotel' | 'twilio' | 'sip'>('exotel');
-  const [voiceSpeed, setVoiceSpeed] = useState<number>(1.0);
-  const [latencyThreshold, setLatencyThreshold] = useState<number>(850);
+  const [telephonyProvider, setTelephonyProvider] = useState<'exotel'>('exotel');
+  const [ttsProvider, setTtsProvider] = useState<string>('sarvam');
   const [savedSuccess, setSavedSuccess] = useState<boolean>(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState<boolean>(false);
 
-  const handleSave = () => {
-    setSavedSuccess(true);
-    setTimeout(() => setSavedSuccess(false), 3000);
+  useEffect(() => {
+    let active = true;
+    fetchSettings()
+      .then((res) => {
+        if (active && res?.tts_provider) {
+          setTtsProvider(res.tts_provider);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleSave = async () => {
+    setIsSaving(true);
+    setSaveError(null);
+    try {
+      const res = await updateSettings({ tts_provider: ttsProvider });
+      if (res?.tts_provider) {
+        setTtsProvider(res.tts_provider);
+      }
+      setSavedSuccess(true);
+      setTimeout(() => setSavedSuccess(false), 3000);
+    } catch (err: any) {
+      setSaveError(err?.message || 'Failed to save settings');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -31,7 +59,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ health, user }) => {
           Settings & Agent Preferences
         </h1>
         <p style={{ fontSize: '0.88rem', color: '#94A3B8', marginTop: 4 }}>
-          Fine-tune Priya voice agent thresholds, Exotel telephony hooks, and infrastructure health.
+          Fine-tune voice agent settings, Exotel telephony hooks, and infrastructure health.
         </p>
       </div>
 
@@ -47,7 +75,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ health, user }) => {
           alignItems: 'center',
           gap: 8,
         }}>
-          <CheckCircle2 size={16} /> Configuration saved and applied to running voice agents.
+          <CheckCircle2 size={16} /> Configuration saved and applied to Estate Finder & Airtel voice agents.
+        </div>
+      )}
+
+      {saveError && (
+        <div style={{
+          padding: '12px 18px',
+          borderRadius: 10,
+          background: 'rgba(239, 68, 68, 0.12)',
+          border: '1px solid rgba(239, 68, 68, 0.3)',
+          color: '#FCA5A5',
+          fontSize: '0.86rem',
+        }}>
+          {saveError}
         </div>
       )}
 
@@ -110,8 +151,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ health, user }) => {
                 }}
               >
                 <option value="exotel">Exotel Cloud Telephony (India PRI/SIP)</option>
-                <option value="twilio">Twilio Voice Elastic Trunk</option>
-                <option value="sip">Custom On-Prem Asterisk/FreeSWITCH SIP</option>
               </select>
             </label>
 
@@ -162,7 +201,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ health, user }) => {
             </div>
             <div>
               <h3 style={{ fontSize: '0.98rem', fontWeight: 600, color: '#FFFFFF' }}>
-                Voice Agent Priya Tuning
+                Voice Agent Tuning
               </h3>
               <p style={{ fontSize: '0.76rem', color: '#64748B' }}>
                 Acoustic model & interruption latency control
@@ -171,37 +210,31 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ health, user }) => {
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.82rem', color: '#94A3B8', marginBottom: 6 }}>
-                <span>Speech Rate Multiplier</span>
-                <span style={{ color: '#38BDF8', fontWeight: 600 }}>{voiceSpeed.toFixed(1)}x</span>
-              </div>
-              <input
-                type="range"
-                min="0.8"
-                max="1.3"
-                step="0.05"
-                value={voiceSpeed}
-                onChange={(e) => setVoiceSpeed(parseFloat(e.target.value))}
-                style={{ width: '100%', accentColor: '#38BDF8' }}
-              />
-            </div>
-
-            <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.82rem', color: '#94A3B8', marginBottom: 6 }}>
-                <span>Max Target Turn-around Latency</span>
-                <span style={{ color: '#10B981', fontWeight: 600 }}>{latencyThreshold} ms</span>
-              </div>
-              <input
-                type="range"
-                min="400"
-                max="1500"
-                step="50"
-                value={latencyThreshold}
-                onChange={(e) => setLatencyThreshold(parseInt(e.target.value))}
-                style={{ width: '100%', accentColor: '#10B981' }}
-              />
-            </div>
+            <label style={{ fontSize: '0.82rem', color: '#94A3B8' }}>
+              TTS Provider (Estate Finder &amp; Airtel)
+              <select
+                value={ttsProvider}
+                onChange={(e) => setTtsProvider(e.target.value)}
+                style={{
+                  width: '100%',
+                  marginTop: 6,
+                  padding: '9px 12px',
+                  borderRadius: 8,
+                  background: 'rgba(0, 0, 0, 0.3)',
+                  border: '1px solid rgba(255, 255, 255, 0.12)',
+                  color: '#FFFFFF',
+                  fontSize: '0.86rem',
+                  outline: 'none',
+                  cursor: 'pointer',
+                }}
+              >
+                <option value="sarvam" style={{ background: '#0B0F17' }}>Sarvam AI (Default)</option>
+                <option value="indic_tiny" style={{ background: '#0B0F17' }}>Indic Tiny TTS (Hindi + English)</option>
+                <option value="elevenlabs" style={{ background: '#0B0F17' }}>ElevenLabs</option>
+                <option value="smallest" style={{ background: '#0B0F17' }}>Smallest AI</option>
+                <option value="soniox" style={{ background: '#0B0F17' }}>Soniox</option>
+              </select>
+            </label>
           </div>
         </div>
       </div>
@@ -260,6 +293,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ health, user }) => {
       <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
         <button
           onClick={handleSave}
+          disabled={isSaving}
           style={{
             display: 'flex',
             alignItems: 'center',
@@ -271,12 +305,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ health, user }) => {
             borderRadius: 10,
             fontSize: '0.9rem',
             fontWeight: 600,
-            cursor: 'pointer',
+            cursor: isSaving ? 'not-allowed' : 'pointer',
+            opacity: isSaving ? 0.7 : 1,
             boxShadow: '0 4px 16px rgba(37, 99, 235, 0.3)',
           }}
         >
           <Save size={16} />
-          Save System Configuration
+          {isSaving ? 'Saving...' : 'Save System Configuration'}
         </button>
       </div>
     </div>
