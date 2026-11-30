@@ -7,6 +7,7 @@ import { normalizePhone } from '../utils/csvParser.js';
 import { matchRealEstateDisposition, isTerminalRealEstateDisposition, RealEstateCanonicalDisposition } from '../utils/realEstateDispositions.js';
 import { romanizeTranscript } from '../utils/transliteration.js';
 import { complianceService } from './complianceService.js';
+import { settingsService } from './settingsService.js';
 import { initiateExotelWssCall } from './exotelService.js';
 
 export interface RealEstateLeadRecord {
@@ -190,7 +191,7 @@ export class RealEstateCallService {
     const callId = randomUUID();
     const roomName = `re-call-${callId}`;
 
-    const ttsProvider = (data.tts_provider || 'sarvam').toLowerCase();
+    const ttsProvider = (data.tts_provider || (await settingsService.getTtsProvider())).toLowerCase();
     const insertCall = await query(
       `INSERT INTO calls (
          id, re_lead_id, status, call_status, attempt_number, room_name, direction,
@@ -275,13 +276,7 @@ export class RealEstateCallService {
     );
     const attempt = updLead.rows[0]?.total_attempts ?? (Number(lead.total_attempts || 0) + 1);
 
-    let campaignTts = 'sarvam';
-    if (lead.campaign_id) {
-      const campRes = await query(`SELECT tts_provider FROM campaigns WHERE id = $1`, [lead.campaign_id]);
-      if (campRes.rows[0]?.tts_provider) {
-        campaignTts = String(campRes.rows[0].tts_provider).toLowerCase();
-      }
-    }
+    const campaignTts = await settingsService.getTtsProvider();
 
     const insCall = await query(
       `INSERT INTO calls (

@@ -173,7 +173,7 @@ const testCallSchema = {
     company_name: z.string().optional(),
     script: z.string().optional(),
     voice_pipeline: z.string().optional().default('HABot Pipeline'),
-    tts_provider: z.string().optional().default('sarvam'),
+    tts_provider: z.string().optional(),
     address: z.string().optional().default('Delhi, 110011, burari, sant nagar'),
     property_location: z.string().optional(),
     account_no: z.string().optional().default('20022941256'),

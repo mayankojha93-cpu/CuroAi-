@@ -4,6 +4,7 @@ import { env } from '../config/env.js';
 import { callService } from './callService.js';
 import { realEstateCallService } from './realEstateCallService.js';
 import { complianceService } from './complianceService.js';
+import { settingsService } from './settingsService.js';
 import {
   CANONICAL_DISPOSITIONS,
   TERMINAL_DISPOSITIONS,
@@ -309,7 +310,7 @@ export class CampaignService {
       data.script || (campaignPipeline === 'real_estate' ? 'My Estate Finder — Property Intake (Priya)' : 'Airtel Delhi Wi-Fi (Routine Pickup)'),
       data.language || (campaignPipeline === 'real_estate' ? 'en-IN' : 'hi-IN'),
       data.voice_pipeline || (campaignPipeline === 'real_estate' ? 'Sarvam AI (Priya - hi/en)' : 'Sarvam AI (Priya - hi-IN)'),
-      (data.tts_provider || 'sarvam').toLowerCase(),
+      (data.tts_provider || (await settingsService.getTtsProvider())).toLowerCase(),
       data.schedule_start_time || '09:00',
       data.schedule_end_time || '20:00',
       JSON.stringify(data.operating_days || ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']),

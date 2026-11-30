@@ -16,6 +16,7 @@ import { matchRealEstateDisposition } from '../utils/realEstateDispositions.js';
 import { romanizeTranscript } from '../utils/transliteration.js';
 import { getRecordingsDir } from './recordingDownloader.js';
 import { realEstateCallService } from './realEstateCallService.js';
+import { settingsService } from './settingsService.js';
 import { initiateExotelWssCall, fetchExotelCallDetails } from './exotelService.js';
 
 export interface CallRecord {
@@ -208,13 +209,7 @@ export class CallService {
         'Initiating outbound call'
       );
 
-      let campaignTts = 'sarvam';
-      if (customer.campaign_id) {
-        const campRes = await client.query('SELECT tts_provider FROM campaigns WHERE id = $1', [customer.campaign_id]);
-        if (campRes.rows[0]?.tts_provider) {
-          campaignTts = String(campRes.rows[0].tts_provider).toLowerCase();
-        }
-      }
+      const campaignTts = await settingsService.getTtsProvider();
 
       const insertRes = await client.query(
         `INSERT INTO calls (id, customer_id, campaign_id, status, call_status, attempt_number, room_name, direction, language, initial_language, language_switched, tts_provider)
@@ -307,7 +302,7 @@ export class CallService {
 
     const scriptName = data.script || 'Trump Towers India — Real Estate';
     const voicePipeline = data.voice_pipeline || 'HABot Pipeline';
-    const ttsProvider = (data.tts_provider || 'sarvam').toLowerCase();
+    const ttsProvider = (data.tts_provider || (await settingsService.getTtsProvider())).toLowerCase();
     const companyName = data.company_name || (data.script?.includes('Trump') ? 'Trump Towers India' : (data.script?.includes('Ratnafin') ? 'Ratnafin' : 'Airtel'));
 
     await query(
