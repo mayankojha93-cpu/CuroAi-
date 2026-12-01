@@ -199,10 +199,16 @@ export function matchRealEstateDisposition(
     upper.includes('VALUATION') ||
     upper.includes('IMPATIENT') ||
     upper.includes('PRICING') ||
-    summaryUpper.includes('ADVISOR') ||
-    summaryUpper.includes('VALUATION') ||
-    summaryUpper.includes('PRICING') ||
-    upper.includes('PARTIAL')
+    upper.includes('PARTIAL') ||
+    (
+      !upper.includes('DISCONNECT') &&
+      !upper.includes('ABRUPT') &&
+      (
+        summaryUpper.includes('ADVISOR') ||
+        summaryUpper.includes('VALUATION') ||
+        summaryUpper.includes('PRICING')
+      )
+    )
   ) {
     return 'Engaged Intent Unclear';
   }
