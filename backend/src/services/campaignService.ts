@@ -1714,7 +1714,7 @@ export class CampaignService {
         c.duration_seconds,
         c.call_status,
         c.status,
-        COALESCE(ro.agent_summary, co.agent_summary) as agent_summary
+        ro.agent_summary as agent_summary
       FROM calls c
       LEFT JOIN call_outcomes co ON c.id = co.call_id
       LEFT JOIN real_estate_outcomes ro ON c.id = ro.call_id
