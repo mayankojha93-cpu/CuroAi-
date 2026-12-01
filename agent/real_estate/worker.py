@@ -242,11 +242,9 @@ def _apply_disconnect_disposition(state: RealEstateState):
             state.agent_summary = "Customer not interested in selling or renting property"
             return
 
-        has_confirmed_intent = (state.intent in ("sale", "sell", "rent", "lease")) or (
-            bool(state.is_interested) and bool(details_captured)
-        )
+        is_interested = bool(state.is_interested) or (state.intent in ("sale", "sell", "rent", "lease"))
 
-        if has_confirmed_intent:
+        if is_interested:
             state.final_disposition = "Hot Intent Confirmed"
             desc_parts = []
             if state.intent:
