@@ -388,6 +388,10 @@ class LLMOutputGuard(FrameProcessor):
         q = extract_question(clean)
         if q:
             self.state.last_agent_question = q
+        if getattr(self.state.step, "value", self.state.step) == "INTRODUCTION" and any(
+            k in clean.lower() for k in ("selling or renting", "sell or rent", "sell ya rent")
+        ):
+            self.state.intro_question_spoken = True
         # PlayoutTracker logs the actually played-out text after BotStoppedSpeakingFrame / InterruptionFrame.
         return prep_for_tts(clean)
 
@@ -581,6 +585,11 @@ class TurnGate(FrameProcessor):
         if handled:
             logger.info("🛑 Turn handled deterministically -> LLM skipped")
             return
+        if getattr(self.state.step, "value", self.state.step) == "INTRODUCTION" and getattr(self.state, "intro_question_spoken", False):
+            msgs = self.context.get_messages() if hasattr(self.context, "get_messages") else getattr(self.context, "messages", None)
+            if isinstance(msgs, list) and msgs and isinstance(msgs[0], dict) and msgs[0].get("role") == "system":
+                from .prompts import get_step_instructions
+                msgs[0]["content"] = get_step_instructions(self.state)
         self._trim_context()
         self.state.llm_busy_since = time.time()
         await self.push_frame(frame, direction)

@@ -602,6 +602,8 @@ async def _run_real_estate_pipeline(
                 return
             if getattr(state.step, "value", state.step) != "INTRODUCTION":
                 return
+            if getattr(state, "intro_question_spoken", False):
+                return
             if state.initial_property_location:
                 q = (
                     "May I know, are you considering selling or renting out this property? We at My Estate Finder offer complimentary property valuation to help you understand its current market value."
@@ -614,6 +616,10 @@ async def _run_real_estate_pipeline(
                     if state.reply_lang == "en"
                     else "Kya aap apni koi property sell ya rent karne ka plan kar rahe hain?"
                 )
+            state.intro_question_spoken = True
+            state.last_question_asked = q
+            state.last_agent_question = q
+            await session.update_instructions(get_step_instructions(state))
             session.say(q, allow_interruptions=True)
 
         tracker = PlayoutTracker(state, on_intro_completed=_on_intro_completed, context=context, log_dialogue=log_dialogue)
