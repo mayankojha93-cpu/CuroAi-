@@ -126,6 +126,10 @@ def test_machine_announcements_with_human_words_are_caught():
         "the number you have dialed is switched off",
         "jis vyakti se aap baat karna chahte hain woh abhi available nahi hai kripya baad mein try karein",
         "Please leave a message after the beep",
+        "Hi, Manya, I assistant recording this call for the person you're trying to reach.",
+        "Please say who you are and why you're calling.",
+        "The person you're calling is busy now.",
+        "I'll let them know you called.",
     ]
     for t in machine:
         assert A._MACHINE_ANNOUNCE_RE.search(t) or A._STRONG_VM_RE.search(t), t

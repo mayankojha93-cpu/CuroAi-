@@ -41,7 +41,7 @@ _IVR_EXTRA = re.compile(
     r"(after\s+the\s+(tone|beep)|at\s+the\s+tone|leave\s+(a\s+|your\s+)*(message|voicemail)(?!\s+(?:with|for|to|at)\b)|record\s+your\s+message|"
     r"(?:forwarded\s+to|reached|leave\s+a\s+message\s+in)\s+(?:the\s+)?(?:voice\s*mail|mail\s*box)|to\s+(repeat|go\s+back)\s+press|"
     r"(for\s+[a-z]+|men[uu])\s*press\s+(star|hash|pound|\d)|"
-    r"the\s+(number|person|subscriber|customer)\s+(you\s+are\s+calling|you\s+have\s+dialed)?\s+is\s+(currently\s+)?(not\s+available|busy|unavailable|switched\s+off|not\s+reachable)|"
+    r"the\s+(number|person|subscriber|customer)\s+(you(?:'?re|\s+are|\s+have|'ve)\s+(?:calling|dialed|dialled))?\s+is\s+(currently\s+)?(not\s+available|busy|unavailable|switched\s+off|not\s+reachable)|"
     r"(number|phone)\s+is\s+(switched\s+off|not\s+reachable|out\s+of\s+coverage)|"
     r"(jis\s+vyakti\s+ko\s+aap\s+call\s+kar\s+rahe\s+hain|dial\s+kiya\s+hua\s+number)\s+.*(vyast|switched\s*off|uplabdh\s*nahi)|"
     r"please\s+(stay|hold|wait)\s+on\s+the\s+line|(beep|tone)\s+ke\s+baad\s+(sandesh|message)|"
@@ -55,6 +55,9 @@ _IVR_EXTRA = re.compile(
 # ("Hi, I'm not available right now, please leave a message after the beep" contains "I'm" and "my").
 _STRONG_VM_RE = re.compile(
     r"(after\s+the\s+(tone|beep)|at\s+the\s+tone|leave\s+(a\s+|your\s+)*(message|voicemail)(?!\s+(?:with|for|to|at)\b)|record\s+your\s+(?:message|name)|"
+    r"recording\s+this\s+call|assistant\s+recording|screening\s+(?:this|your)\s+call|"
+    r"(?:say|tell\s+me)\s+who\s+you\s+are\s+and\s+why\s+you(?:'?re|\s+are)\s+calling|"
+    r"person\s+you(?:'?re|\s+are)\s+trying\s+to\s+reach|(?:i'?ll|we'?ll)\s+let\s+them\s+know\s+you\s+called|"
     r"reason\s+for\s+(?:calling|your\s+call)|(?:i'?ll|we'?ll|let\s+me)\s+see\s+if\s+(?:the\s+)?person\s+is\s+available|"
     r"voice\s*mail|mail\s*box|press\s+(star|hash|pound|\d)|please\s+(stay|hold)\s+on\s+the\s+line|"
     r"(?:the|this)\s+(?:number|subscriber|customer|mobile|person)\b[^.]{0,80}(?:not\s+reachable|switched\s+off|out\s+of\s+coverage)|(beep|tone)\s+ke\s+baad|"
@@ -66,7 +69,7 @@ _STRONG_VM_RE = re.compile(
 # alternative needs machine-only wording ("the subscriber you are calling", "jis vyakti ...") so a person saying
 # "try later" or "mera phone switched off tha" is NOT matched.
 _MACHINE_ANNOUNCE_RE = re.compile(
-    r"((?:person|subscriber|number|customer|mobile)\s+(?:that\s+)?you\s+(?:are|have|were)\s+(?:calling|dialed|dialled|trying|called)"
+    r"((?:person|subscriber|number|customer|mobile)\s+(?:that\s+)?you(?:'?re|\s+are|'ve|\s+have|\s+were)\s+(?:calling|dialed|dialled|trying|called)"
     r"|you(?:\s+ha)?ve\s+(?:dialed|dialled)"
     r"|(?:number|subscriber|customer)\b.{0,80}\b(?:try\s+(?:again\s+)?later|try\s+after\s+some\s+time)"
     r"|(?:jis|aapne\s+jis)\s+(?:vyakti|number|subscriber|grahak)"
