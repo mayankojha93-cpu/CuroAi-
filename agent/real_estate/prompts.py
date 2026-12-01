@@ -351,6 +351,7 @@ Politely acknowledge their time, invoke `book_advisor_handoff(reason="Customer i
                 else "Kya aap apni koi property sell ya rent karne ka plan kar rahe hain?"
             )
         is_interrupted = bool(getattr(state, "opening_speech_interrupted", False)) and not bool(getattr(state, "intro_completed", False))
+        intro_q_spoken = bool(getattr(state, "intro_question_spoken", False))
         delivered_intro = state.delivered_intro_text() if hasattr(state, "delivered_intro_text") else ""
         remaining_intro = state.remaining_intro_text() if hasattr(state, "remaining_intro_text") else ""
         if not remaining_intro:
@@ -373,14 +374,23 @@ Politely acknowledge their time, invoke `book_advisor_handoff(reason="Customer i
         intro_goal = (
             "The introduction is NOT completed yet. Respond briefly to the caller if needed, and resume ONLY the remaining part of the introduction without repeating already spoken sentences and without moving to the next question yet."
             if is_interrupted
-            else "The opening greeting has ALREADY been spoken. Now ask the customer if they are looking to sell or rent out the property."
+            else (
+                "The opening greeting and qualification question have ALREADY been spoken. Listen to the caller and do NOT repeat the full pitch unless they explicitly ask you to repeat."
+                if intro_q_spoken
+                else "The opening greeting has ALREADY been spoken. Now ask the customer if they are looking to sell or rent out the property."
+            )
         )
         ack_instruction = (
             f"- If the customer acknowledges or says a greeting without asking questions (e.g. \"Yes\", \"Haanji\", \"Haan\", \"Okay\", \"Ok\", \"Alright\", \"Hello\", \"हैलो\", \"Boliye\", \"Tell me\", \"Yes speaking\", \"Haan sun raha hoon\"):\n"
             f"  DO NOT call any tool and DO NOT ask \"{next_question}\" yet! Simply acknowledge briefly (e.g. \"Yes Sir,\") and speak ONLY the remaining intro: \"{remaining_intro}\"."
             if is_interrupted
-            else f"- If the customer acknowledges or answers the greeting without asking questions (e.g. \"Yes\", \"Haanji\", \"Haan\", \"Okay\", \"Ok\", \"Alright\", \"Hello\", \"हैलो\", \"Boliye\", \"Tell me\", \"Yes speaking\", \"Haan sun raha hoon\"):\n"
-            f"  DO NOT call any tool! Simply continue/ask: \"{next_question}\""
+            else (
+                "- The qualification question has ALREADY been spoken. Do NOT repeat the full valuation pitch again unless the caller explicitly asks you to repeat or say it again.\n"
+                "  If the customer only said a greeting or acknowledgement ('Hello', 'Haanji', 'Boliye'), respond briefly in 1 short sentence (e.g. \"Yes Sir, please tell me — are you looking to sell or rent?\") without repeating the full pitch."
+                if intro_q_spoken
+                else f"- If the customer acknowledges or answers the greeting without asking questions (e.g. \"Yes\", \"Haanji\", \"Haan\", \"Okay\", \"Ok\", \"Alright\", \"Hello\", \"हैलो\", \"Boliye\", \"Tell me\", \"Yes speaking\", \"Haan sun raha hoon\"):\n"
+                f"  DO NOT call any tool! Simply continue/ask: \"{next_question}\""
+            )
         )
         return base + f"""
 Current Step: 1. INTRODUCTION
