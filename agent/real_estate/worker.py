@@ -242,9 +242,11 @@ def _apply_disconnect_disposition(state: RealEstateState):
             state.agent_summary = "Customer not interested in selling or renting property"
             return
 
-        is_interested = state.is_interested or (state.intent in ("sale", "sell", "rent", "lease"))
+        has_confirmed_intent = (state.intent in ("sale", "sell", "rent", "lease")) or (
+            bool(state.is_interested) and bool(details_captured)
+        )
 
-        if is_interested:
+        if has_confirmed_intent:
             state.final_disposition = "Hot Intent Confirmed"
             desc_parts = []
             if state.intent:
@@ -843,7 +845,7 @@ async def _classify_disconnect_with_llm(state: RealEstateState) -> bool:
     prompt = (
         "Classify the final call disposition from this real estate call transcript where the call ended/disconnected.\n"
         "Allowed dispositions:\n"
-        "- Hot Intent Confirmed: Owner said sell or rent in their own words (or confirmed Yes/No on sell/rent intent) or completed intake.\n"
+        "- Hot Intent Confirmed: ONLY if the owner explicitly said sell or rent in their own words (or confirmed Yes/No on sell/rent intent) or completed intake. NEVER use this if the caller only said 'Hello', 'Got it', 'Okay', or 'Yes'.\n"
         "- Engaged Intent Unclear: ONLY if the CALLER/OWNER engaged (caller asked a price/valuation question, asked for an advisor, or gave property details) without stating sell or rent. NEVER use this if the caller only said 'Hello' or a greeting.\n"
         "- Callback Requested: Owner was busy or asked to call back later.\n"
         "- Not Interested: Customer refused, said they don't want to sell/rent, already sold/rented, or have no property.\n"

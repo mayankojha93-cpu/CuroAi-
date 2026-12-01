@@ -752,6 +752,7 @@ class RealEstateTools:
         _bare_acks = {
             "ok", "okay", "yes", "yeah", "yep", "yup", "ji", "haan", "han", "haanji", "hanji", "hello", "hi", "hey",
             "alright", "sure", "hmm", "hm", "boliye", "sir", "madam", "mam", "maam", "bhabhi", "bhaiya",
+            "got", "it", "understood", "fine", "right", "correct",
             "tell", "me", "go", "ahead", "please", "speaking", "batao", "bataiye", "kaho", "kahiye",
             "sun", "raha", "rahi", "hoon", "hu",
             "हेलो", "हैलो", "हाँ", "हां", "हाँजी", "हांजी", "जी", "ठीक", "अच्छा", "ओके", "बोलिए", "सर",
