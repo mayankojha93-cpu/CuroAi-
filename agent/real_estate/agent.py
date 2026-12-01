@@ -264,6 +264,7 @@ _NEUTRAL_UTTERANCES = {
     "haanji", "haan ji", "हेलो", "हैलो", "हेल्लो", "हाँ", "हां", "जी", "हम्म", "ओके",
     "ya", "yeah", "yep", "yup", "ha", "yes yes", "yes yes yes", "haan haan", "han han", "ji ji",
     "ok ok", "okay okay", "yes sir", "ji haan", "haan ji haan", "hmm hmm", "hello hello",
+    "tell me", "yeah tell me", "yes tell me", "go ahead", "boliye", "haan boliye", "ji boliye",
 }
 
 

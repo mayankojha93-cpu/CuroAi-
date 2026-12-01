@@ -750,14 +750,17 @@ class RealEstateTools:
             if w.strip(".,?!;:-_।॥")
         ]
         _bare_acks = {
-            "ok", "okay", "yes", "yeah", "ji", "haan", "haanji", "hello", "hi",
-            "alright", "sure", "hmm", "hm", "boliye", "sir", "madam",
+            "ok", "okay", "yes", "yeah", "yep", "yup", "ji", "haan", "han", "haanji", "hanji", "hello", "hi", "hey",
+            "alright", "sure", "hmm", "hm", "boliye", "sir", "madam", "mam", "maam", "bhabhi", "bhaiya",
+            "tell", "me", "go", "ahead", "please", "speaking", "batao", "bataiye", "kaho", "kahiye",
+            "sun", "raha", "rahi", "hoon", "hu",
             "हेलो", "हैलो", "हाँ", "हां", "हाँजी", "हांजी", "जी", "ठीक", "अच्छा", "ओके", "बोलिए", "सर",
+            "बताओ", "बताइए", "कहिए", "सुन", "रहा", "रही", "हूँ",
         }
         if (
             self.state.step == RealEstateStep.INTRODUCTION
             and heard_tokens
-            and (len(heard_tokens) <= 2 or not self.state.intro_completed)
+            and (len(heard_tokens) <= 4 or not self.state.intro_completed)
             and all(tok in _bare_acks for tok in heard_tokens)
         ):
             logger.warning(f"🛑 customer_interested rejected on bare ack/greeting: '{self.state.last_user_text}'")
