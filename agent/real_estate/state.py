@@ -604,8 +604,9 @@ class SilenceGuard:
       means "that many unanswered prompts in a row", not "that many pauses in the whole call".
     """
 
-    def __init__(self, prompt_seconds: float, max_prompts: int, llm_busy_grace: float = 15.0):
+    def __init__(self, prompt_seconds: float, max_prompts: int, llm_busy_grace: float = 15.0, hangup_seconds: Optional[float] = None):
         self.prompt_seconds = prompt_seconds
+        self.hangup_seconds = hangup_seconds if hangup_seconds is not None else prompt_seconds
         self.max_prompts = max_prompts
         self.llm_busy_grace = llm_busy_grace
         self.prompts = 0
@@ -627,7 +628,8 @@ class SilenceGuard:
         if self.prompts and caller_activity_at > self.last_prompt_at:
             self.prompts = 0                      # caller answered -> start counting from zero again
         ref = max(caller_activity_at, agent_speech_end_at, answered_at or 0.0, self.last_prompt_at)
-        if now - ref < self.prompt_seconds:
+        wait_secs = self.hangup_seconds if self.prompts >= self.max_prompts else self.prompt_seconds
+        if now - ref < wait_secs:
             return None
         self.prompts += 1
         self.last_prompt_at = now
