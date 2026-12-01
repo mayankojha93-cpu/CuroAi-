@@ -954,19 +954,20 @@ class RealEstateTurnHandler:
         clean = (text or "").strip()
         if clean:
             self._re_state.last_agent_question = extract_question(clean) or clean
-            log_fn = getattr(self._re_tools, "log_dialogue_func", None)
-            if log_fn:
-                log_fn("assistant", clean)
-            else:
-                self._re_state.add_transcript("assistant", clean)
-                logger.info(f"🤖 [Agent]: \"{clean}\"")
-
             sess = self.session
             if sess:
+                # PlayoutTracker logs the line once it actually plays out.
                 if use_cached:
                     say_cached(sess, self._re_state, clean, allow_interruptions=allow_interruptions)
                 else:
                     sess.say(clean, allow_interruptions=allow_interruptions)
+            else:
+                log_fn = getattr(self._re_tools, "log_dialogue_func", None)
+                if log_fn:
+                    log_fn("assistant", clean)
+                else:
+                    self._re_state.add_transcript("assistant", clean)
+                    logger.info(f"🤖 [Agent]: \"{clean}\"")
 
         raise StopResponse()
 

@@ -703,15 +703,14 @@ class RealEstateTools:
         self.state.closing_spoken = True
         self._hangup_scheduled = True  # we own the hangup; skip any duplicate or delayed hangup
         text = explicit_text or get_closing_text(self.state)
-        if self.log_dialogue_func:
-            self.log_dialogue_func("assistant", text)
-        else:
-            self.state.add_transcript("assistant", text)
-            print(f"\n\033[1;36m🤖 [Agent ({AGENT_PERSONA_NAME})]:\033[0m {text}\n", flush=True)
-            logger.info(f"🤖 [Agent]: \"{text}\"")
-
         session = getattr(self.agent, "session", None)
         if not session:
+            if self.log_dialogue_func:
+                self.log_dialogue_func("assistant", text)
+            else:
+                self.state.add_transcript("assistant", text)
+                print(f"\n\033[1;36m🤖 [Agent ({AGENT_PERSONA_NAME})]:\033[0m {text}\n", flush=True)
+                logger.info(f"🤖 [Agent]: \"{text}\"")
             logger.warning("No agent session available for closing speech; triggering hangup directly.")
             if self.hangup_func:
                 asyncio.create_task(self.hangup_func())
