@@ -151,6 +151,7 @@ MAX_CALL_EXTENSION_SECONDS = int(os.getenv("MAX_CALL_EXTENSION_SECONDS", "40"))
 # Dead-air handling: after this many seconds of silence (nobody talking, no hold requested) ask "are you there?";
 # after MAX_SILENCE_PROMPTS unanswered prompts the call is ended.
 SILENCE_PROMPT_SECONDS = float(os.getenv("SILENCE_PROMPT_SECONDS", "4"))
+SILENCE_HANGUP_SECONDS = float(os.getenv("SILENCE_HANGUP_SECONDS", "5"))
 MAX_SILENCE_PROMPTS = int(os.getenv("MAX_SILENCE_PROMPTS", "2"))
 RECORD_CALLS = os.getenv("RECORD_CALLS", "1") == "1"
 # Extra wait after VAD reports silence before the caller's turn is considered finished (collects late STT words).

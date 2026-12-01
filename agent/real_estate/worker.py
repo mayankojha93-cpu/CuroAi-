@@ -61,6 +61,7 @@ from .config import (
     PIPELINE_OUT_SAMPLE_RATE,
     RECORD_CALLS,
     SARVAM_API_KEY,
+    SILENCE_HANGUP_SECONDS,
     SILENCE_PROMPT_SECONDS,
     SONIOX_API_KEY,
     SONIOX_MODEL,
@@ -744,7 +745,7 @@ async def _run_real_estate_pipeline(
         async def _silence_watchdog():
             """Dead-air handling. Policy lives in state.SilenceGuard (unit-tested): counter resets when the caller
             responds, and it stays quiet while anyone is speaking or the LLM is still working on a turn."""
-            silence = SilenceGuard(SILENCE_PROMPT_SECONDS, MAX_SILENCE_PROMPTS)
+            silence = SilenceGuard(SILENCE_PROMPT_SECONDS, MAX_SILENCE_PROMPTS, hangup_seconds=SILENCE_HANGUP_SECONDS)
             try:
                 while True:
                     await asyncio.sleep(1.0)
@@ -773,7 +774,7 @@ async def _run_real_estate_pipeline(
                     else:
                         line = ("Sir, if this is a bad time, I can call you back later." if en
                                 else "Sir, agar abhi busy hain toh main baad mein call kar sakti hoon.")
-                    log_dialogue("assistant", line)
+                    # PlayoutTracker logs the line to transcript once it plays out.
                     session.say(line)
             except asyncio.CancelledError:
                 pass
