@@ -7,8 +7,12 @@ import { romanizeHindi } from '../../utils/transliteration';
 import { getStoredAuthToken } from '../../context/AuthContext';
 
 // <audio> and <a download> cannot send an Authorization header, so the (now login-protected)
-// recording endpoint receives the JWT as a query parameter.
+// recording endpoint receives the JWT as a query parameter (internal /api/ URLs only).
 const withAuthToken = (url: string, isDownload = false): string => {
+  const isExternal = /^https?:\/\//i.test(url) && !url.includes('/api/calls/');
+  if (isExternal) {
+    return url;
+  }
   const token = getStoredAuthToken();
   const sep = url.includes('?') ? '&' : '?';
   let res = token ? `${url}${sep}token=${encodeURIComponent(token)}` : url;
@@ -497,6 +501,7 @@ export const CallDetailModal: React.FC<CallDetailModalProps> = ({ call, onClose 
           {activeCall.recording_url ? (
             (() => {
               const displayDuration = audioActualDuration ?? activeCall.recording_duration_seconds;
+              const audioEndpoint = activeCall.id ? `/api/calls/${activeCall.id}/audio` : activeCall.recording_url;
               return (
                 <div style={{
                   background: '#0F1524',
@@ -518,7 +523,7 @@ export const CallDetailModal: React.FC<CallDetailModalProps> = ({ call, onClose 
                       )}
                     </div>
                     <a
-                      href={withAuthToken(activeCall.recording_url, true)}
+                      href={withAuthToken(audioEndpoint, true)}
                       download={`call-${activeCall.id}.mp3`}
                       target="_blank"
                       rel="noreferrer"
@@ -542,7 +547,7 @@ export const CallDetailModal: React.FC<CallDetailModalProps> = ({ call, onClose 
                   </div>
                   <audio
                     controls
-                    src={withAuthToken(activeCall.recording_url)}
+                    src={withAuthToken(audioEndpoint)}
                     onLoadedMetadata={(e) => {
                       const d = Math.round(e.currentTarget.duration);
                       if (d && !isNaN(d) && isFinite(d) && d > 0) {

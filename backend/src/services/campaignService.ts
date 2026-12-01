@@ -1701,8 +1701,8 @@ export class CampaignService {
 
     // Query latest call outcome for each UNIQUE contact called in this campaign
     const query = `
-      SELECT DISTINCT ON (COALESCE(c.re_lead_id::text, c.customer_id::text, c.phone, c.id::text))
-        COALESCE(c.re_lead_id::text, c.customer_id::text, c.phone, c.id::text) as contact_ref,
+      SELECT DISTINCT ON (COALESCE(c.re_lead_id::text, c.customer_id::text, rl.phone, cu.phone, c.id::text))
+        COALESCE(c.re_lead_id::text, c.customer_id::text, rl.phone, cu.phone, c.id::text) as contact_ref,
         COALESCE(
           NULLIF(TRIM(ro.final_disposition), ''),
           NULLIF(TRIM(co.final_disposition), ''),
@@ -1722,7 +1722,7 @@ export class CampaignService {
       LEFT JOIN customers cu ON c.customer_id = cu.id
       WHERE c.campaign_id = $1
          OR (c.campaign_id IS NULL AND (rl.campaign_id = $1 OR cu.campaign_id = $1))
-      ORDER BY COALESCE(c.re_lead_id::text, c.customer_id::text, c.phone, c.id::text), c.created_at DESC
+      ORDER BY COALESCE(c.re_lead_id::text, c.customer_id::text, rl.phone, cu.phone, c.id::text), c.created_at DESC
     `;
 
     const res = await pool.query(query, [campaignId]);
