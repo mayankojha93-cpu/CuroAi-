@@ -389,7 +389,7 @@ class LLMOutputGuard(FrameProcessor):
         if q:
             self.state.last_agent_question = q
         if getattr(self.state.step, "value", self.state.step) == "INTRODUCTION" and any(
-            k in clean.lower() for k in ("selling or renting", "sell or rent", "sell ya rent")
+            k in clean.lower() for k in ("selling or renting", "sell or rent", "sell ya rent", "buyers and tenants", "buyers aur tenants")
         ):
             self.state.intro_question_spoken = True
         # PlayoutTracker logs the actually played-out text after BotStoppedSpeakingFrame / InterruptionFrame.

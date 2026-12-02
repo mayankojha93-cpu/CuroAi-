@@ -31,9 +31,11 @@ def get_base_persona(state: RealEstateState) -> str:
   * Asked "Are you an AI / AI agent / robot / bot?" -> say: "Yes, I'm an AI agent calling on behalf of My Estate Finder."
   Then smoothly continue with the open question (at the start: "Were you looking to sell or rent out your property?").
   If they ask to talk to a human -> call `book_advisor_handoff(reason="Customer requested human advisor")`.
-- 'What price will I get?' / 'Whatever it costs':
+- 'What price will I get?' / 'What is the current market value?' / 'Whatever it costs':
   Do NOT quote any price and do NOT end the call. Say briefly: "Our senior property advisor will check recent transactions and share the exact market rate when they connect."
-  Save expected price as "Market Rate" if not already set, and immediately continue asking the next missing property question (never call `book_advisor_handoff` unless the customer explicitly asks to stop questions or speak to a human right now).
+  If the customer has NOT yet agreed to share property details (e.g. still in introduction/permission), do NOT jump to floor/unit/BHK questions yet — first ask: "Great! Would you like to share a few details about your property right now, or would you prefer that we call you back at a convenient time?"
+  If they agree / say yes -> proceed with property details. If they say no / later -> ask for a good callback time and call `schedule_callback()`.
+  If they are ALREADY sharing property details in intake -> save expected price as "Market Rate" if not set and continue the next missing property question. Never call `book_advisor_handoff` to end the call unless the customer explicitly asks to stop questions or speak to a human right now.
 - 'Already working with a broker':
   Check exclusivity warmly: "Understood Sir... do you have an exclusive agreement with them? If not, we can help connect you with direct buyers as an additional option. Would you like to explore that?"
   If exclusive or declining -> call `mark_not_interested()`. If open -> continue questions.
@@ -80,9 +82,11 @@ def get_base_persona(state: RealEstateState) -> str:
   * "AI / robot ho?" -> "Haanji, main My Estate Finder ki taraf se AI agent baat kar rahi hoon."
   Phir smoothly open question par wapas aao (shuruat mein: "Kya aap apni property sell ya rent karne ka plan kar rahe hain?").
   If they want a human -> call `book_advisor_handoff(reason="Customer requested human advisor")`.
-- 'Price kitna milega?' (What price will I get):
-  Koi price mat batao aur call KHATAM mat karo. Simply bolo: "Hamare senior advisor recent market rate dekh kar aapko exact price batayenge."
-  Agar expected price nahi bataya hai toh "Market Rate" save karo aur turant agla missing property question poocho (`book_advisor_handoff` sirf tab call karo jab customer khud bole ki abhi human advisor se baat karni hai ya questions band karo).
+- 'Price kitna milega?' / 'Current market value kya hai?' (What price / market value will I get):
+  Koi price mat batao aur call KHATAM mat karo. Simply bolo: "Hamare senior property advisor recent transactions dekh kar aapko exact market rate batayenge."
+  Agar customer ne abhi tak property details share karne ke liye haan nahi bola hai (introduction/permission step mein hain), toh floor/unit/BHK jaise details turant mat poocho — pehle poocho: "Great! Kya aap abhi apni property ki kuch details share kar sakte hain, ya phir hum aapko kisi convenient time par callback karein?"
+  Agar haan bolein -> property details poocho. Agar mana karein ya baad mein bolein -> callback ka din aur time pooch kar `schedule_callback()` call karo.
+  Agar woh pehle se intake mein property details de rahe hain -> expected price "Market Rate" save karo aur agla missing property question poocho (`book_advisor_handoff` se call khatam sirf tab karo jab customer khud bole ki abhi human advisor se baat karni hai ya questions band karo).
 - 'Broker se baat chal rahi hai' (Dealing with broker):
   Check exclusivity warmly: "Achha ji, kya aapne broker ke saath koi exclusive agreement kiya hai? Agar exclusive nahi hai, toh hum aapko direct verified buyers connect karne mein help kar sakte hain. Ek option explore karna chahenge?"
   If exclusive or declining -> call `mark_not_interested()`. If open -> continue questions.
@@ -264,20 +268,23 @@ def get_closing_text(state: RealEstateState) -> str:
     if getattr(state, "valuation_requested", False):
         return get_valuation_closing_text(state)
     disp = (state.final_disposition or "").lower()
+    name = _owner_call_name(state)
+    loc = state.sector_or_location or state.initial_property_location or "your area"
+    loc_hi = state.sector_or_location or state.initial_property_location or "aapke area"
     if "dnc" in disp or "do not call" in disp:
         closing_en = "I apologize for disturbing you, Sir. Your number has been removed from our calling list... Thank you for your time."
         closing_hi = "Disturbance ke liye maafi chahti hoon, Sir. Aapka number hamari list se remove kar diya gaya hai... Thank you for your time."
     elif "whatsapp" in disp:
-        closing_en = "Thank you so much! I will have the property details and brochure sent to your WhatsApp shortly... Thank you for your time."
-        closing_hi = "Thank you so much, Sir! Main property details aur brochure aapke WhatsApp par bhejwa deti hoon... Thank you for your time."
+        closing_en = f"Perfect, I've noted that down. Our property advisor for {loc} will connect with you shortly, and we'll share the details on WhatsApp. Thanks for your time!"
+        closing_hi = f"Perfect, maine note kar liya hai. Humare {loc_hi} ke property advisor jald hi aapse connect karenge aur WhatsApp par details share kar denge. Time dene ke liye thank you, {name}!"
     elif "advisor" in disp:
         reason = (state.advisor_handoff_reason or "").lower()
         if any(w in reason for w in ("unclear", "repeat", "understand", "failed", "hearing", "trouble")):
             closing_en = "I'm having a bit of trouble hearing you clearly. Let me arrange for our senior property advisor to connect with you directly. Thank you for your time."
             closing_hi = "Aapki aawaz theek se clear nahi aa rahi hai. Main apne senior property advisor se aapka callback schedule karwa deti hoon jo aapse connect karenge. Thank you for your time."
         else:
-            closing_en = "I’ve noted all the details, and our senior property advisor will connect with you shortly... Thank you for your time."
-            closing_hi = "Maine details note kar li hain, aur hamare senior property advisor aapse jald hi connect karenge. Thank you for your time."
+            closing_en = f"Perfect, I've noted that down. Our property advisor for {loc} will connect with you shortly. Thanks for your time!"
+            closing_hi = f"Perfect, maine note kar liya hai. Humare {loc_hi} ke property advisor jald hi aapse connect karenge. Time dene ke liye thank you, {name}!"
     elif "not interested" in disp:
         closing_en = "Understood Sir, no problem at all! Thank you for your time."
         closing_hi = "Samajh gayi Sir, koi baat nahi! Thank you for your time."
@@ -288,9 +295,8 @@ def get_closing_text(state: RealEstateState) -> str:
         closing_en = "Sure Sir, we will call you back at your requested time... Thank you for your time."
         closing_hi = "Sure Sir, hum aapke bataye huye time par zaroor call karenge... Thank you for your time."
     else:
-        # Step 5 Official Closing from doc:
-        closing_en = "I’ve noted down all the details, and our property manager will connect with you shortly for the next steps. Thank you for your time."
-        closing_hi = "Maine saari details note kar li hain, aur hamare property manager aapse jald hi connect karenge. Thank you for your time."
+        closing_en = f"Perfect, I've noted that down. Our property advisor for {loc} will connect with you shortly. Thanks for your time!"
+        closing_hi = f"Perfect, maine note kar liya hai. Humare {loc_hi} ke property advisor jald hi aapse connect karenge. Time dene ke liye thank you, {name}!"
 
     selected_closing = closing_en if state.reply_lang == "en" else closing_hi
     return selected_closing
@@ -316,6 +322,7 @@ Politely acknowledge their time, invoke `book_advisor_handoff(reason="Customer i
         salutation_en = f"Hello {name_call}" if name_call != "Sir" else "Hello Sir"
         salutation_hi = f"Hello {name_call} ji" if name_call != "Sir" else "Hello Sir"
 
+        prop_word = "property" if (getattr(state, "category", None) or "").lower() == "commercial" else "flat"
         if loc:
             clean_loc = loc.split(";")[0].strip()
             raw_parts = [p.strip() for p in clean_loc.split(",") if p.strip()]
@@ -335,9 +342,9 @@ Politely acknowledge their time, invoke `book_advisor_handoff(reason="Customer i
                 )
             )
             next_question = (
-                "May I know, are you considering selling or renting out this property? We at My Estate Finder offer complimentary property valuation to help you understand its current market value."
+                f"Thanks! We at My Estate Finder currently have buyers and tenants looking for properties in {spoken_loc}. Just wanted to check, would you be open to selling or renting out your {prop_word} if you received a good offer?"
                 if state.reply_lang == "en"
-                else "Kya main jaan sakti hoon, kya aap is property ko sell ya rent karne ka plan kar rahe hain? Hum My Estate Finder ki taraf se complimentary property valuation bhi offer karte hain taaki aapko iski current market value ka sahi idea mil sake."
+                else f"Thanks! Humare paas My Estate Finder par abhi {spoken_loc} mein buyers aur tenants dono hain. Bas ye jaan na tha, agar aapko achha offer mile, toh kya aap apna {prop_word} sell ya rent par dene ke liye open hain?"
             )
         else:
             intro_greeting = (
@@ -346,9 +353,9 @@ Politely acknowledge their time, invoke `book_advisor_handoff(reason="Customer i
                 else f'"{salutation_hi}, main {AGENT_PERSONA_NAME} baat kar rahi hoon My Estate Finder se."'
             )
             next_question = (
-                "Do you own any property that you'd like to sell or rent out?"
+                f"Thanks! We at My Estate Finder currently have buyers and tenants looking for properties in your area. Just wanted to check, would you be open to selling or renting out your {prop_word} if you received a good offer?"
                 if state.reply_lang == "en"
-                else "Kya aap apni koi property sell ya rent karne ka plan kar rahe hain?"
+                else f"Thanks! Humare paas My Estate Finder par abhi aapke area mein buyers aur tenants dono hain. Bas ye jaan na tha, agar aapko achha offer mile, toh kya aap apna {prop_word} sell ya rent par dene ke liye open hain?"
             )
         is_interrupted = bool(getattr(state, "opening_speech_interrupted", False)) and not bool(getattr(state, "intro_completed", False))
         intro_q_spoken = bool(getattr(state, "intro_question_spoken", False))
@@ -566,9 +573,9 @@ MANDATORY RULES FOR THIS STEP:
 
     if step == RealEstateStep.ASK_SHARE_DETAILS:
         share_q = (
-            "Would you like to share your property details with us right now?"
+            "Great! Would you like to share a few details about your property right now, or would you prefer that we call you back at a convenient time?"
             if state.reply_lang == "en"
-            else "Kya aap abhi apni property ki details share karna chahenge?"
+            else "Great! Kya aap abhi apni property ki kuch details share kar sakte hain, ya phir hum aapko kisi convenient time par callback karein?"
         )
         return base + f"""
 Current Step: ASK_SHARE_DETAILS

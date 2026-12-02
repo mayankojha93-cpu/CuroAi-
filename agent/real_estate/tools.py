@@ -771,7 +771,7 @@ class RealEstateTools:
                 )
             return (
                 "REJECTED: The caller only gave a brief greeting/acknowledgement and has NOT said whether they want to sell or rent. "
-                "Do NOT assume sale or rent. Ask: 'May I know, are you considering selling or renting out this property? We at My Estate Finder offer complimentary property valuation to help you understand its current market value.'"
+                "Do NOT assume sale or rent. Ask the Dual-Demand Hook: 'Thanks! We at My Estate Finder currently have buyers and tenants looking for properties in your area. Just wanted to check, would you be open to selling or renting out your flat if you received a good offer?'"
             )
         self.state.is_interested = True
         self._apply_standalone()
@@ -796,14 +796,14 @@ class RealEstateTools:
         if self.state.category and self.state.intent:
             await self._go(RealEstateStep.ASK_SHARE_DETAILS)
             share_q = (
-                "Would you like to share your property details with us right now?"
+                "Great! Would you like to share a few details about your property right now, or would you prefer that we call you back at a convenient time?"
                 if self.state.reply_lang == "en"
-                else "Kya aap abhi apni property ki details share karna chahenge?"
+                else "Great! Kya aap abhi apni property ki kuch details share kar sakte hain, ya phir hum aapko kisi convenient time par callback karein?"
             )
             return self._fast(
                 share_q,
                 f"Customer confirmed interest ({self.state.category.title()} {self.state.intent.title()}). Smoothly ask: '{share_q}'",
-                ack="auto",
+                ack="none",
             )
 
         # Transition to CATEGORY_SELECT
@@ -1482,6 +1482,27 @@ class RealEstateTools:
                     "REJECTED: the caller did NOT clearly refuse. Do NOT end the call. "
                     "Re-ask the current open question in simple words."
                 )
+        if (
+            self.state.step == RealEstateStep.INTRODUCTION
+            and not getattr(self.state, "whatsapp_offered", False)
+            and not _is_polite_closing_refusal
+        ):
+            self.state.whatsapp_offered = True
+            self.state.is_interested = False
+            loc = self.state.sector_or_location or self.state.initial_property_location
+            loc_en = loc or "your area"
+            loc_hi = loc or "aapke area"
+            wa_offer = (
+                f"Got it, no worries at all! Just for your reference, would you like me to WhatsApp you the current sale and rental rates in {loc_en}? It might be useful whenever you decide to sell or rent."
+                if self.state.reply_lang == "en"
+                else f"Theek hai, koi baat nahi! Bas reference ke liye, kya main aapko WhatsApp par {loc_hi} ke current sale aur rental rates share kar doon? Future mein aapke kaam aa sakte hain."
+            )
+            return (
+                f"Do NOT end the call yet! Speak this exact offer: \"{wa_offer}\" "
+                "Wait for the caller's response. If they say yes -> call `request_whatsapp_info()`. "
+                "If they say no / decline -> call `mark_not_interested()`."
+            )
+
         self.state.is_interested = False
         self.state.final_disposition = "Not Interested"
         if not self.state.agent_summary:
@@ -1536,21 +1557,31 @@ class RealEstateTools:
                 self.state.expected_monthly_rent = "Market Rate"
             elif self.state.intent == "sale" and not self.state.expected_sale_price:
                 self.state.expected_sale_price = "Market Rate"
+            if self.state.step in (
+                RealEstateStep.INTRODUCTION,
+                RealEstateStep.ASK_SHARE_DETAILS,
+                RealEstateStep.CATEGORY_SELECT,
+            ):
+                await self._go(RealEstateStep.ASK_SHARE_DETAILS)
+                next_q = (
+                    "Great! Would you like to share a few details about your property right now, or would you prefer that we call you back at a convenient time?"
+                    if self.state.reply_lang == "en"
+                    else "Great! Kya aap abhi apni property ki kuch details share kar sakte hain, ya phir hum aapko kisi convenient time par callback karein?"
+                )
+                logger.info(f"💰 Pricing question before intake at {self.state.step.value} -> asking permission first: {next_q}")
+                return (
+                    "Do NOT end the call and do NOT ask floor/unit/BHK details yet. "
+                    "Tell the customer briefly that our senior property advisor will check recent transactions "
+                    "and share the exact market rate when they connect, and immediately ask: "
+                    f"{next_q}"
+                )
             missing = self.state.get_missing_fields()
             if missing or self.state.step in (
-                RealEstateStep.INTRODUCTION,
-                RealEstateStep.CATEGORY_SELECT,
                 RealEstateStep.CHECK_OTHER_PROPERTY,
                 RealEstateStep.ASK_NEW_LOCATION,
             ):
                 if missing:
                     next_q = missing[0]["question_en"] if self.state.reply_lang == "en" else missing[0]["question_hi"]
-                elif self.state.step == RealEstateStep.INTRODUCTION:
-                    next_q = (
-                        "Were you looking to sell or rent it out?"
-                        if self.state.reply_lang == "en"
-                        else "Kya aap ise sell karne ka plan kar rahe hain ya rent out?"
-                    )
                 else:
                     next_q = "Continue with the current step question."
                 logger.info(f"💰 Pricing question at {self.state.step.value} -> continuing intake instead of closing: {next_q}")
