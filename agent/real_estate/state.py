@@ -83,6 +83,7 @@ class RealEstateState:
         self.opening_speech_interrupted: bool = False
         self.intro_completed: bool = False
         self.intro_question_spoken: bool = False
+        self.whatsapp_offered: bool = False
         self.intro_resumed_awaiting_completion: bool = False
         self.intro_sentences: List[str] = []
         self.intro_spoken_count: int = 0

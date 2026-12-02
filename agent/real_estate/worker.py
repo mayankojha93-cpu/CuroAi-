@@ -605,17 +605,27 @@ async def _run_real_estate_pipeline(
                 return
             if getattr(state, "intro_question_spoken", False):
                 return
-            if state.initial_property_location:
+            prop_word = "property" if (getattr(state, "category", None) or "").lower() == "commercial" else "flat"
+            loc = state.initial_property_location
+            if loc:
+                clean_loc = loc.split(";")[0].strip()
+                raw_parts = [p.strip() for p in clean_loc.split(",") if p.strip()]
+                parts = list(dict.fromkeys(raw_parts))
+                if len(parts) >= 2:
+                    has_sub = any(kw in parts[1].lower() for kw in ("sector", "sec", "phase", "block", "pocket", "plot", "flat", "unit"))
+                    spoken_loc = f"{parts[1]}, {parts[0]}" if has_sub else f"{parts[0]}, {parts[1]}"
+                else:
+                    spoken_loc = parts[0] if parts else clean_loc
                 q = (
-                    "May I know, are you considering selling or renting out this property? We at My Estate Finder offer complimentary property valuation to help you understand its current market value."
+                    f"Thanks! We at My Estate Finder currently have buyers and tenants looking for properties in {spoken_loc}. Just wanted to check, would you be open to selling or renting out your {prop_word} if you received a good offer?"
                     if state.reply_lang == "en"
-                    else "Kya main jaan sakti hoon, kya aap is property ko sell ya rent karne ka plan kar rahe hain? Hum My Estate Finder ki taraf se complimentary property valuation bhi offer karte hain taaki aapko iski current market value ka sahi idea mil sake."
+                    else f"Thanks! Humare paas My Estate Finder par abhi {spoken_loc} mein buyers aur tenants dono hain. Bas ye jaan na tha, agar aapko achha offer mile, toh kya aap apna {prop_word} sell ya rent par dene ke liye open hain?"
                 )
             else:
                 q = (
-                    "Do you own any property that you'd like to sell or rent out?"
+                    f"Thanks! We at My Estate Finder currently have buyers and tenants looking for properties in your area. Just wanted to check, would you be open to selling or renting out your {prop_word} if you received a good offer?"
                     if state.reply_lang == "en"
-                    else "Kya aap apni koi property sell ya rent karne ka plan kar rahe hain?"
+                    else f"Thanks! Humare paas My Estate Finder par abhi aapke area mein buyers aur tenants dono hain. Bas ye jaan na tha, agar aapko achha offer mile, toh kya aap apna {prop_word} sell ya rent par dene ke liye open hain?"
                 )
             state.intro_question_spoken = True
             state.last_question_asked = q
