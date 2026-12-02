@@ -844,7 +844,7 @@ async def _classify_disconnect_with_llm(state: RealEstateState) -> bool:
         "Classify the final call disposition from this real estate call transcript where the call ended/disconnected.\n"
         "Allowed dispositions:\n"
         "- Hot Intent Confirmed: ONLY if the owner explicitly said sell or rent in their own words (or confirmed Yes/No on sell/rent intent) or completed intake. NEVER use this if the caller only said 'Hello', 'Got it', 'Okay', or 'Yes'.\n"
-        "- Engaged Intent Unclear: ONLY if the CALLER/OWNER engaged (caller asked a price/valuation question, asked for an advisor, or gave property details) without stating sell or rent. NEVER use this if the caller only said 'Hello' or a greeting.\n"
+        "- Engaged Intent Unclear: ONLY if the CALLER/OWNER clearly engaged (asked a price/valuation/market-rate question, asked for an advisor, or gave clear property details like BHK/area/floor/price) without stating sell or rent. NEVER use this for bare greetings, background noise, or garbled/unclear speech.\n"
         "- Callback Requested: Owner was busy or asked to call back later.\n"
         "- Not Interested: Customer refused, said they don't want to sell/rent, already sold/rented, or have no property.\n"
         "- Wrong Number: Wrong person or wrong number.\n"
@@ -884,6 +884,21 @@ async def _classify_disconnect_with_llm(state: RealEstateState) -> bool:
                     content = body["choices"][0]["message"]["content"]
                     parsed = _json.loads(content)
                     disp = str(parsed.get("disposition", "")).strip()
+                    if disp == "Engaged Intent Unclear" and not captured and not getattr(state, "valuation_requested", False):
+                        cust_text = " ".join(
+                            (t.get("text") or "").lower()
+                            for t in state.transcript
+                            if t.get("role") in ("customer", "user")
+                        )
+                        _engaged_kw = (
+                            "price", "rate", "value", "valuation", "worth", "bhk", "sqft", "sq ft",
+                            "gaj", "marla", "yard", "floor", "unit", "flat", "plot", "shop", "office",
+                            "advisor", "human", "agent", "kitna", "kitne", "kimat", "keemat", "daam",
+                            "bhaav", "bhav", "crore", "lakh", "lac", "furnished", "unfurnished", "rent", "sell",
+                        )
+                        if not any(kw in cust_text for kw in _engaged_kw):
+                            logger.info("🛡️ Overriding false Engaged Intent Unclear (no captured slots or engagement keywords) -> Abruptly Disconnected Call")
+                            disp = "Abruptly Disconnected Call"
                     if disp in _ALLOWED_LLM_DISPOSITIONS:
                         state.final_disposition = disp
                         if parsed.get("is_interested") in (True, False):
