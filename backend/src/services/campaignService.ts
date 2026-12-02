@@ -308,7 +308,7 @@ export class CampaignService {
       totalCredits,
       totalContacts, // initial remaining_calls
       data.script || (campaignPipeline === 'real_estate' ? 'My Estate Finder — Property Intake (Priya)' : 'Airtel Delhi Wi-Fi (Routine Pickup)'),
-      data.language || (campaignPipeline === 'real_estate' ? 'en-IN' : 'hi-IN'),
+      data.language || 'hi-IN',
       data.voice_pipeline || (campaignPipeline === 'real_estate' ? 'Sarvam AI (Priya - hi/en)' : 'Sarvam AI (Priya - hi-IN)'),
       (data.tts_provider || (await settingsService.getTtsProvider())).toLowerCase(),
       data.schedule_start_time || '09:00',
@@ -326,7 +326,7 @@ export class CampaignService {
 
     // Insert deduplicated contacts linked to this campaign with full CSV metadata
     if (uniqueContacts.length > 0) {
-      const custLang = data.language ? data.language.slice(0, 2).toLowerCase() : (campaignPipeline === 'real_estate' ? 'en' : 'hi');
+      const custLang = data.language ? data.language.slice(0, 2).toLowerCase() : 'hi';
       for (const item of uniqueContacts) {
         try {
           const normServiceEnd = normalizeDate(item.service_end_date);
@@ -751,7 +751,7 @@ export class CampaignService {
           COALESCE(rl.property_location, 'Location On Record') as address,
           rl.category as category,
           rl.email,
-          COALESCE(rl.preferred_language, 'en') as language,
+          COALESCE(rl.preferred_language, 'hi') as language,
           COALESCE(call_counts.count, 0)::INT as attempts,
           COALESCE(rl.max_attempts, 3)::INT as max_attempts,
           COALESCE(latest_call.final_disposition, 'Pending Outreach') as current_disposition,
