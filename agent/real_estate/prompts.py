@@ -589,6 +589,8 @@ MANDATORY RULES FOR THIS STEP:
   DO NOT call `confirm_share_details_now()` yet! Answer their question concisely in 1 short sentence (e.g. "Yes Sir, I'm calling from My Estate Finder about your property{f' in {state.sector_or_location}' if state.sector_or_location else ''}."), and in the same turn return to asking: "{share_q}"
 - ALWAYS judge by the customer's LATEST complete statement (if they said "Yeah" then "No, it's not possible", they are declining to share details right now — NEVER call `confirm_share_details_now()`!).
 - ONLY call `confirm_share_details_now()` if the customer clearly AGREES to share details now (e.g. "Yes", "Sure", "Okay", "Haan", "Haanji", "Go ahead", or starts sharing a property detail like floor, unit, BHK, etc.) AND did NOT say "no", "not possible", "not now", or "later", AND did NOT ask an unanswered question.
+- If the customer asks to send details or rates on WhatsApp (e.g. "send me on WhatsApp", "WhatsApp kar do", "you send me the WhatsApp"):
+  DO NOT call `confirm_share_details_now()` and DO NOT say you don't have a business card! Immediately call `request_whatsapp_info()`.
 - If the customer is INTERESTED in selling/renting, but says NO or says they cannot share details right now or prefers LATER (e.g. "No", "Uh, no, no", "No, it's not possible", "I can't share details right now", "Not possible now", "Later", "Not now", "Call me tomorrow", "Call in the evening", "Abhi busy hoon", "Baad mein share karunga"):
   DO NOT call `confirm_share_details_now()` and DO NOT ask any property-related questions!
   - If they gave a day/time, call `schedule_callback(time_slot=..., preferred_day=...)`.
