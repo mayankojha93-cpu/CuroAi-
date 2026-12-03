@@ -228,7 +228,7 @@ class PlayoutTracker(FrameProcessor):
             self._stopped_at = time.monotonic()
             self.state.last_agent_speech_end = time.time()
             self._flush_spoken_turn(interrupted=self._interrupted_this_turn)
-            if self.state.opening_speech_active and not self.state.user_speaking:
+            if (self.state.opening_speech_active or (self.state.opening_speech_interrupted and not self._interrupted_this_turn)) and not self.state.user_speaking:
                 self.state.opening_speech_active = False
                 self.state.opening_speech_interrupted = False
                 self.state.intro_spoken_count = len(self.state.intro_sentences)
@@ -596,7 +596,7 @@ class TurnGate(FrameProcessor):
         if handled:
             logger.info("🛑 Turn handled deterministically -> LLM skipped")
             return
-        if getattr(self.state.step, "value", self.state.step) == "INTRODUCTION" and getattr(self.state, "intro_question_spoken", False):
+        if getattr(self.state.step, "value", self.state.step) == "INTRODUCTION":
             msgs = self.context.get_messages() if hasattr(self.context, "get_messages") else getattr(self.context, "messages", None)
             if isinstance(msgs, list) and msgs and isinstance(msgs[0], dict) and msgs[0].get("role") == "system":
                 from .prompts import get_step_instructions

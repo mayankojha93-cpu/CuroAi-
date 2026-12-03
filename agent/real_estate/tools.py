@@ -586,6 +586,8 @@ class RealEstateTools:
             ack = f"{clean_short.capitalize()}, {echo}."
         elif ack == "auto":
             ack = self._pick(self._ACK_EN if en else self._ACK_HI)
+        elif isinstance(ack, str) and ack.strip().lower() == "none":
+            ack = None
         text = f"{ack} {question}".strip() if ack else question
         self.state.direct_reply = text
         return f"Reply already spoken to the customer: '{text}'. Do not repeat it."
@@ -804,7 +806,7 @@ class RealEstateTools:
             return self._fast(
                 share_q,
                 f"Customer confirmed interest ({self.state.category.title()} {self.state.intent.title()}). Smoothly ask: '{share_q}'",
-                ack="none",
+                ack=None,
             )
 
         # Transition to CATEGORY_SELECT
