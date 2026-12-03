@@ -372,8 +372,9 @@ Politely acknowledge their time, invoke `book_advisor_handoff(reason="Customer i
             f"- INTERRUPTED INTRO RESUME (INTRO NOT COMPLETED YET):\n"
             f"  * Already delivered intro (DO NOT REPEAT): \"{delivered_note}\"\n"
             f"  * Remaining intro to deliver NOW: \"{remaining_intro}\"\n"
-            f"  * CRITICAL: Do NOT skip the remaining introduction and do NOT ask \"{next_question}\" yet! "
-            f"First respond briefly to what the caller said (e.g. if 'Hello', say 'Yes Sir,'; if they asked a question, answer it briefly), "
+            f"  * CRITICAL: Do NOT skip the remaining introduction and do NOT ask \"{next_question}\" yet — "
+            f"UNLESS the caller already refused, said wrong number, or said they don't have a property at this location (in which case handle that immediately with the appropriate tool instead of resuming the intro). "
+            f"Otherwise, first respond briefly to what the caller said (e.g. if 'Hello', say 'Yes Sir,'; if they asked a question, answer it briefly), "
             f"then speak ONLY the remaining intro: \"{remaining_intro}\".\n"
             if is_interrupted
             else "- CRITICAL: Never combine the greeting with the question. The greeting was already spoken.\n"
@@ -419,7 +420,7 @@ MANDATORY INSTRUCTIONS:
   - STRICT PROHIBITION: Customer name and property location are ALREADY STORED from records. You MUST NEVER ask for the customer's name or property location!
   - CATEGORY PRE-VERIFIED: The property category is already confirmed as '{state.category.capitalize() if state.category else "Residential"}' from the uploaded records. You MUST NEVER ask if it is residential or commercial!
   - If the customer already stated intent or category (e.g. "looking to lease out", "lease out", "rent pe dena hai", "sell karna hai", "flat bechna hai"), pass them: `customer_interested(category=..., intent=...)`.
-- If the customer indicates they are NOT interested in selling or renting AT THIS SPECIFIC LOCATION (e.g. "is location pe nahi bechna", "ye wali nahi", "not at this location", "wahan ka nahi bechna", "not that property"):
+- If the customer indicates they do NOT have a property or are NOT interested in selling/renting AT THIS SPECIFIC LOCATION (e.g. "I don't have any in Palm Drive", "don't own any property there", "mere paas wahan koi property nahi hai", "is location pe nahi bechna", "ye wali nahi", "not at this location", "wahan ka nahi bechna", "not that property"):
   YOU MUST EXECUTE `not_interested_in_this_location()`.
 - If the customer asks to repeat the address or asks which property/location it is (e.g. "Can you repeat the address?", "Which address?", "Where is it?", "Konsi property?", "Tell me property details", "Konsa flat"):
   - DO NOT call `mark_wrong_number()`.
