@@ -89,6 +89,8 @@ class RealEstateState:
         self.intro_spoken_count: int = 0
         self.intro_started_at: float = 0.0
         self.last_bot_utterance: str = ""
+        self.last_queued_llm_reply: str = ""
+        self.intro_queued: bool = False
         self.latency_samples: List[float] = []
 
         # Current conversation step

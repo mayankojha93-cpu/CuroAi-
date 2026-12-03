@@ -526,8 +526,8 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
     setEditRetryDelayMinutes(campaign.retry_delay_minutes || 180);
   }, [campaign]);
 
-  const loadData = async () => {
-    setLoadingContacts(true);
+  const loadData = async (silent = false) => {
+    if (!silent) setLoadingContacts(true);
     try {
       const [freshCampaign, callsData, dispData, contactsData] = await Promise.all([
         fetchCampaignById(currentCampaign.id).catch(() => null),
@@ -544,16 +544,27 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
         setDispositionData(dispData);
       }
     } catch {
-      setCalls([]);
-      setContacts([]);
+      if (!silent) {
+        setCalls([]);
+        setContacts([]);
+      }
     } finally {
-      setLoadingContacts(false);
+      if (!silent) setLoadingContacts(false);
     }
   };
 
   useEffect(() => {
     loadData();
   }, [currentCampaign.id]);
+
+  // Auto-refresh Attempt Progress, Dispositions, and Contacts every 5s while campaign is RUNNING
+  useEffect(() => {
+    if (normalizeStatus(currentCampaign.status) !== 'RUNNING') return;
+    const timer = setInterval(() => {
+      loadData(true);
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [currentCampaign.id, currentCampaign.status]);
 
   // Dial individual contact action
   const handleCallSingleContact = async (c: CampaignContactRecord) => {
