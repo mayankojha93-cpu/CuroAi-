@@ -605,8 +605,6 @@ async def _run_real_estate_pipeline(
                 return
             if getattr(state, "intro_question_spoken", False) or getattr(state, "llm_busy_since", 0.0) > 0.0:
                 return
-            if any(t.get("role") in ("customer", "user") for t in state.transcript):
-                return
             prop_word = "property" if (getattr(state, "category", None) or "").lower() == "commercial" else "flat"
             loc = state.initial_property_location
             if loc:

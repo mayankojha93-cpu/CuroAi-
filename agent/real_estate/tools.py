@@ -776,6 +776,23 @@ class RealEstateTools:
                 "REJECTED: The caller only gave a brief greeting/acknowledgement and has NOT said whether they want to sell or rent. "
                 "Do NOT assume sale or rent. Ask the Dual-Demand Hook: 'Thanks! We at My Estate Finder currently have buyers and tenants looking for properties in your area. Just wanted to check, would you be open to selling or renting out your flat if you received a good offer?'"
             )
+        context_speech = self.state.get_recent_speech_context(max_turns=3)
+        spoken_intent = classify_intent(context_speech)
+        if (
+            self.state.step == RealEstateStep.INTRODUCTION
+            and not getattr(self.state, "intro_question_spoken", False)
+            and not spoken_intent
+        ):
+            logger.warning(f"🛑 customer_interested rejected before Dual-Demand Hook: '{self.state.last_user_text}'")
+            if not self.state.intro_completed:
+                return (
+                    "REJECTED: The introduction is NOT completed yet and the caller has not stated sell or rent. "
+                    "Complete the remaining introduction."
+                )
+            return (
+                "REJECTED: The Dual-Demand Hook has NOT been asked yet and the caller has not stated sell or rent. "
+                "Do NOT assume sale or rent. Ask the Dual-Demand Hook: 'Thanks! We at My Estate Finder currently have buyers and tenants looking for properties in your area. Just wanted to check, would you be open to selling or renting out your flat if you received a good offer?'"
+            )
         self.state.is_interested = True
         self._apply_standalone()
 
@@ -784,8 +801,9 @@ class RealEstateTools:
         if not self.state.owner_name_confirmed:
             self.state.owner_name_confirmed = (self.state.owner_name or "").strip() or "Sir"
 
-        context_speech = self.state.get_recent_speech_context(max_turns=3)
         detected_cat, detected_int = _grounded(category, intent, context_speech)
+        if detected_int and not spoken_intent:
+            detected_int = None
 
         if detected_cat:
             self.state.category = detected_cat
