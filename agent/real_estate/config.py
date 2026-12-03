@@ -126,7 +126,7 @@ LLM_MAX_TOKENS = int(os.getenv("LLM_MAX_TOKENS", "300"))
 VAD_DEACTIVATION = _opt_float("VAD_DEACTIVATION")
 
 
-BACKCHANNEL_IGNORE_WINDOW = float(os.getenv("BACKCHANNEL_IGNORE_WINDOW", "0.6"))
+BACKCHANNEL_IGNORE_WINDOW = float(os.getenv("BACKCHANNEL_IGNORE_WINDOW", "0.0"))
 # TTS_SPEAKABLE=1 : flat numbers are spoken digit by digit ("407" -> "4 0 7") and BHK is spelled out ("B H K").
 TTS_SPEAKABLE = os.getenv("TTS_SPEAKABLE", "1") == "1"
 

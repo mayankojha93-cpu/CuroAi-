@@ -603,7 +603,7 @@ async def _run_real_estate_pipeline(
                 return
             if getattr(state.step, "value", state.step) != "INTRODUCTION":
                 return
-            if getattr(state, "intro_question_spoken", False):
+            if getattr(state, "intro_question_spoken", False) or getattr(state, "llm_busy_since", 0.0) > 0.0:
                 return
             if any(t.get("role") in ("customer", "user") for t in state.transcript):
                 return

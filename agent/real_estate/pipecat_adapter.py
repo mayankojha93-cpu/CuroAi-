@@ -194,7 +194,6 @@ class PlayoutTracker(FrameProcessor):
     def _flush_spoken_turn(self, interrupted: bool = False):
         spoken = " ".join(self._spoken_chunks).strip()
         self._spoken_chunks.clear()
-        self._interrupted_this_turn = False
         if not spoken:
             return
         self.state.last_bot_utterance = spoken
@@ -219,16 +218,19 @@ class PlayoutTracker(FrameProcessor):
                 self._spoken_chunks.append(chunk)
                 self.state.last_bot_utterance = " ".join(self._spoken_chunks)
         elif isinstance(frame, InterruptionFrame):
-            if self.speaking:
+            if self.speaking or self.state.opening_speech_active or self.state.opening_speech_interrupted:
                 self._interrupted_this_turn = True
+            if self.speaking:
                 self._flush_spoken_turn(interrupted=True)
         elif isinstance(frame, BotStoppedSpeakingFrame):
             logger.info("🔈 Bot stopped speaking")
             self.speaking = False
             self._stopped_at = time.monotonic()
             self.state.last_agent_speech_end = time.time()
-            self._flush_spoken_turn(interrupted=self._interrupted_this_turn)
-            if (self.state.opening_speech_active or (self.state.opening_speech_interrupted and not self._interrupted_this_turn)) and not self.state.user_speaking:
+            was_interrupted = self._interrupted_this_turn
+            self._interrupted_this_turn = False
+            self._flush_spoken_turn(interrupted=was_interrupted)
+            if self.state.opening_speech_active and not was_interrupted and not self.state.user_speaking:
                 self.state.opening_speech_active = False
                 self.state.opening_speech_interrupted = False
                 self.state.intro_spoken_count = len(self.state.intro_sentences)
@@ -379,6 +381,13 @@ class LLMOutputGuard(FrameProcessor):
 
         if not full.strip():
             return None
+        if (
+            getattr(st.step, "value", st.step) == "INTRODUCTION"
+            and getattr(st, "intro_question_spoken", False)
+            and any(k in full.lower() for k in ("buyers and tenants", "buyers aur tenants"))
+        ):
+            logger.info("🔇 Dropped duplicate Dual-Demand Hook from LLM (already spoken)")
+            return None
         return self._log_and_prep(full)
 
     def _log_and_prep(self, text: str) -> Optional[str]:
@@ -390,15 +399,12 @@ class LLMOutputGuard(FrameProcessor):
             self.state.last_agent_question = q
         if getattr(self.state.step, "value", self.state.step) == "INTRODUCTION":
             low_clean = clean.lower()
-            if self.state.opening_speech_interrupted or any(
-                k in low_clean for k in ("calling about your property", "wali property ke baare mein", "this is kavitha", "main kavitha")
-            ):
-                self.state.opening_speech_interrupted = False
-                self.state.intro_completed = True
             if any(
                 k in low_clean for k in ("selling or renting", "sell or rent", "sell ya rent", "buyers and tenants", "buyers aur tenants")
             ):
                 self.state.intro_question_spoken = True
+                self.state.opening_speech_interrupted = False
+                self.state.intro_completed = True
         # PlayoutTracker logs the actually played-out text after BotStoppedSpeakingFrame / InterruptionFrame.
         return prep_for_tts(clean)
 
@@ -424,7 +430,7 @@ def _looks_unfinished(text: str) -> bool:
 
 
 _ALWAYS_INTERRUPT_WORDS = {
-    "wait", "stop", "hold", "ruko", "ruk", "thairo", "nahi", "nahin", "nhi", "no", "suno",
+    "wait", "stop", "hold", "ruko", "ruk", "thairo", "nahi", "nahin", "nhi", "no", "suno", "whatsapp",
     "arre", "are", "excuse",
     "रुको", "रुक", "ठहरो", "नहीं", "नही", "सुनो", "बंद", "अरे",
 }
