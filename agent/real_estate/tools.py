@@ -1541,7 +1541,8 @@ class RealEstateTools:
         time_slot: Optional[str] = None,
         preferred_day: Optional[str] = None,
     ) -> str:
-        """Call when customer asks to call back later or specifies a preferred day/time slot."""
+        """Call ONLY when the customer explicitly asks to be called back later OR specifies a preferred day/time slot (e.g. 'call me at 5 PM', 'tomorrow morning', 'baad mein call karo').
+        NEVER call this if the caller only asked 'who is this / where are you calling from', sounded annoyed at timing without requesting a callback, or was unclear/muffled."""
         heard = (self.state.last_user_text or "").strip()
         if "?" in heard and not any(
             w in heard.lower()
