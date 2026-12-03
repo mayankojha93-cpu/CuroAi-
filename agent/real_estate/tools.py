@@ -105,7 +105,10 @@ _LEASE_STT = re.compile(
 
 
 _RHETORICAL_OR_NEG_INTENT_RE = re.compile(
-    r"\b(kyun|kyon|why|nahi|nahin|mat|kahan|kaise|nhi)\b.*(bech|sell|sale|rent|kiray|lease)|(bech|sell|sale|rent|kiray|lease).*\b(kyun|kyon|why|nahi|nahin|mat|nhi)\b",
+    r"\b(kyun|kyon|why|nahi|nahin|mat|kahan|kaise|nhi)\b.*(bech|sell|sale|rent|kiray|lease)"
+    r"|(bech|sell|sale|rent|kiray|lease).*\b(kyun|kyon|why|nahi|nahin|mat|nhi)\b"
+    r"|already\s+(?:sold|rented|rent\s*(?:par|pe)|kiray[ae])"
+    r"|(?:rent|kiray[ae])\s*(?:par|pe)\s*(?:diya|de\s*di|chuka|chuki)",
     re.I,
 )
 
@@ -163,7 +166,8 @@ _EXPLICIT_REFUSAL_PHRASES = re.compile(
     r"|(?:un|not\s+)interested"
     r"|don'?t\s+want\s+to\s+(?:sell|rent|lease|talk|proceed)"
     r"|no(?:[,\s]+no)*[.,\s]+thank(?:\s*you|s)"
-    r"|already\s+(?:sold|rented|showed|given|let\s*out|disposed)"
+    r"|already\s+(?:sold|rented(?:\s*out)?|rent\s*(?:par|pe)\s*(?:diya|di|de\s*diya|de\s*di|hai|hua|huya)|kiray[ae]\s*(?:par|pe)\s*(?:diya|di|de\s*diya|hai)|showed|given|let\s*out|disposed)"
+    r"|(?:rent|kiray[ae])\s*(?:par|pe)\s*(?:diya|de\s*diya|de\s*di|chuka|chuki)(?:\s*hua)?"
     r"|don'?t\s+have\s+(?:any\s+)?(?:other\s+)?property(?:\s+to\s+(?:sell|rent|lease))?"
     r"|no\s+property(?:\s+to\s+(?:sell|rent|lease))?"
     r"|(?:bech|de)\s*(?:diya|di|chuke|chuki|hain)|beche\s*(?:hue|huye)"

@@ -419,6 +419,10 @@ class LLMOutputGuard(FrameProcessor):
         if cur_bot and ((prev_bot and prev_bot == cur_bot) or (prev_queued and prev_queued == cur_bot)):
             logger.info("🔇 Dropped exact duplicate LLM response")
             return None
+        _apology_kws = ("did not quite catch", "didn't quite catch", "trouble understanding", "please repeat what you said", "please rephrase that")
+        if any(k in full.lower() for k in _apology_kws) and any(k in prev_queued for k in ("did not quite catch", "didn t quite catch", "trouble understanding", "please repeat", "please rephrase")):
+            logger.info("🔇 Dropped consecutive 'did not quite catch' apology")
+            return None
         return self._log_and_prep(full)
 
     def _log_and_prep(self, text: str) -> Optional[str]:
@@ -486,10 +490,43 @@ class BackchannelAwareUserTurnStartStrategy(MinWordsUserTurnStartStrategy):
         super().__init__(min_words=min_words, use_interim=use_interim, **kwargs)
         self._backchannel_window = backchannel_window
         self._bot_started_at = 0.0
+        self._non_bc_words = 0
+        self._vad_bargein_task: Optional[asyncio.Task] = None
+
+    def _cancel_vad_bargein(self):
+        if self._vad_bargein_task and not self._vad_bargein_task.done():
+            self._vad_bargein_task.cancel()
+        self._vad_bargein_task = None
+
+    async def process_frame(self, frame: Frame):
+        if isinstance(frame, UserStartedSpeakingFrame):
+            if self._bot_speaking:
+                self._cancel_vad_bargein()
+
+                async def _sustained_vad_interrupt():
+                    try:
+                        await asyncio.sleep(0.65)
+                        if self._bot_speaking:
+                            logger.info("✋ Sustained VAD speech (0.65s) during bot speech -> interrupting")
+                            await self.report_user_turn_started()
+                    except asyncio.CancelledError:
+                        pass
+
+                self._vad_bargein_task = asyncio.create_task(_sustained_vad_interrupt())
+        elif isinstance(frame, UserStoppedSpeakingFrame):
+            self._cancel_vad_bargein()
+            self._non_bc_words = 0
+        await super().process_frame(frame)
 
     async def _handle_bot_started_speaking(self, frame):
         self._bot_started_at = time.monotonic()
+        self._non_bc_words = 0
         await super()._handle_bot_started_speaking(frame)
+
+    async def _handle_bot_stopped_speaking(self, frame):
+        self._cancel_vad_bargein()
+        self._non_bc_words = 0
+        await super()._handle_bot_stopped_speaking(frame)
 
     async def _handle_transcription(self, frame):
         if self._bot_speaking:
@@ -498,12 +535,16 @@ class BackchannelAwareUserTurnStartStrategy(MinWordsUserTurnStartStrategy):
             tokens = [w.strip(".,?!;:-।॥\"'").lower() for w in text.split() if w.strip(".,?!;:-।॥\"'")]
             if tokens and any(tok in _ALWAYS_INTERRUPT_WORDS for tok in tokens):
                 logger.info(f"✋ Stop-word interruption: {text!r}")
+                self._cancel_vad_bargein()
+                self._non_bc_words = 0
                 await self.report_user_turn_started()
                 return
             # Saying "Hello" mid-pitch (after the initial pickup window) means the caller is trying to stop the bot.
             if tokens and all(tok in _ATTENTION_HELLO_WORDS for tok in tokens):
                 if (time.monotonic() - self._bot_started_at) >= self._backchannel_window:
                     logger.info(f"✋ Attention-word interruption: {text!r}")
+                    self._cancel_vad_bargein()
+                    self._non_bc_words = 0
                     await self.report_user_turn_started()
                     return
                 logger.info(f"🤫 Ignored pickup 'hello' in backchannel window: {text!r}")
@@ -518,6 +559,16 @@ class BackchannelAwareUserTurnStartStrategy(MinWordsUserTurnStartStrategy):
                     logger.info(f"🤫 Ignored short utterance in backchannel window: {text!r}")
                     await self.trigger_reset_aggregation()
                     return
+            if tokens and len(tokens) < self._min_words:
+                self._non_bc_words += len(tokens)
+                if self._non_bc_words >= self._min_words:
+                    logger.info(f"✋ Accumulated multi-frame interruption ({self._non_bc_words} words): {text!r}")
+                    self._cancel_vad_bargein()
+                    self._non_bc_words = 0
+                    await self.report_user_turn_started()
+                return
+            self._cancel_vad_bargein()
+            self._non_bc_words = 0
         await super()._handle_transcription(frame)
 
 
