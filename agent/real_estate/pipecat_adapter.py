@@ -235,10 +235,7 @@ class PlayoutTracker(FrameProcessor):
                 self.state.opening_speech_interrupted = False
                 self.state.intro_spoken_count = len(self.state.intro_sentences)
                 self.state.intro_completed = True
-                if (
-                    self.state.intro_resumed_awaiting_completion
-                    and getattr(self.state.step, "value", self.state.step) == "INTRODUCTION"
-                ):
+                if getattr(self.state.step, "value", self.state.step) == "INTRODUCTION":
                     self.state.intro_resumed_awaiting_completion = False
                     if self.on_intro_completed:
                         res = self.on_intro_completed()
@@ -334,6 +331,9 @@ class LLMOutputGuard(FrameProcessor):
             full = "".join(self._buf)
             self._buf.clear()
             out = await self._finalize(full)
+            if out and self.state.user_speaking:
+                logger.info(f"🔇 Dropped LLM reply while caller is speaking: {out[:80]!r}")
+                out = None
             if out:
                 sentences = [s.strip() for s in re.split(r"(?<=[.!?।])\s+", out.strip()) if s.strip()]
                 for sent in (sentences or [out]):
@@ -568,11 +568,11 @@ class TurnGate(FrameProcessor):
             if role == "user":
                 n_user = self._count_users(msgs) + self._dropped_users
                 text = _message_text(last).strip()
+                if not text:
+                    return  # empty transcript: nothing to answer
                 is_new_turn = n_user > self._seen_user_msgs
-                is_updated_turn = (n_user == self._seen_user_msgs and bool(text) and text != self._last_user_text)
+                is_updated_turn = (n_user == self._seen_user_msgs and text != self._last_user_text)
                 if is_new_turn or is_updated_turn:  # a NEW or updated caller turn (including speculative frames)
-                    if not text:
-                        return  # empty transcript: nothing to answer
                     if _looks_unfinished(text) and text != self._delayed_once_text and not self.state.closing_spoken:
                         from .config import UNFINISHED_TURN_GRACE_SECS
                         logger.info(f"⏳ Unfinished turn grace ({UNFINISHED_TURN_GRACE_SECS}s) for: {text!r}")
@@ -591,6 +591,8 @@ class TurnGate(FrameProcessor):
                     self._cancel_pending_turn()
                     await self._dispatch_user_turn(frame, direction, text, n_user)
                     return
+                logger.debug(f"🔇 Dropped duplicate LLMContextFrame for user turn #{n_user}: {text!r}")
+                return
             self._trim_context()
             self.state.llm_busy_since = time.time()   # LLM is now working on this turn (cleared in LLMOutputGuard)
 
@@ -798,8 +800,8 @@ class PipecatSession:
             logger.info(f"⚡ FAST_REPLY (2nd LLM call skipped): '{reply}'")
 
             async def _speak_after_context_update(text=reply, expected_epoch=epoch):
-                if expected_epoch != self._turn_epoch:
-                    logger.info(f"🔇 Dropped stale fast reply after interruption: '{text}'")
+                if expected_epoch != self._turn_epoch or self.state.user_speaking:
+                    logger.info(f"🔇 Dropped stale fast reply (interrupted/user speaking): '{text}'")
                     return
                 self.say(text)
 
