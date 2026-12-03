@@ -404,15 +404,19 @@ class LLMOutputGuard(FrameProcessor):
             return None
         if (
             getattr(st.step, "value", st.step) == "INTRODUCTION"
-            and (getattr(st, "opening_speech_active", False) or getattr(st, "intro_completed", False))
+            and (getattr(st, "intro_queued", False) or getattr(st, "opening_speech_active", False) or getattr(st, "intro_completed", False))
             and any(k in full.lower() for k in ("calling about your property", "wali property ke baare mein", "this is kavitha", "main kavitha"))
-            and any(k in (getattr(st, "last_bot_utterance", "") or "").lower() for k in ("calling about your property", "wali property ke baare mein", "this is kavitha", "main kavitha"))
+            and (
+                getattr(st, "intro_queued", False)
+                or any(k in (getattr(st, "last_queued_llm_reply", "") or getattr(st, "last_bot_utterance", "") or "").lower() for k in ("calling about your property", "wali property ke baare mein", "this is kavitha", "main kavitha"))
+            )
         ):
-            logger.info("🔇 Dropped duplicate intro from LLM (already spoken/playing)")
+            logger.info("🔇 Dropped duplicate intro from LLM (already spoken/queued)")
             return None
         prev_bot = re.sub(r"\W+", " ", (getattr(st, "last_bot_utterance", "") or "").lower()).strip()
+        prev_queued = re.sub(r"\W+", " ", (getattr(st, "last_queued_llm_reply", "") or "").lower()).strip()
         cur_bot = re.sub(r"\W+", " ", full.lower()).strip()
-        if prev_bot and cur_bot and prev_bot == cur_bot:
+        if cur_bot and ((prev_bot and prev_bot == cur_bot) or (prev_queued and prev_queued == cur_bot)):
             logger.info("🔇 Dropped exact duplicate LLM response")
             return None
         return self._log_and_prep(full)
@@ -426,6 +430,8 @@ class LLMOutputGuard(FrameProcessor):
             self.state.last_agent_question = q
         if getattr(self.state.step, "value", self.state.step) == "INTRODUCTION":
             low_clean = clean.lower()
+            if any(k in low_clean for k in ("calling about your property", "wali property ke baare mein", "this is kavitha", "main kavitha")):
+                self.state.intro_queued = True
             if any(
                 k in low_clean for k in ("selling or renting", "sell or rent", "sell ya rent", "buyers and tenants", "buyers aur tenants")
             ):
@@ -433,6 +439,7 @@ class LLMOutputGuard(FrameProcessor):
                 self.state.opening_speech_interrupted = False
                 self.state.intro_completed = True
         self.state.last_bot_utterance = clean
+        self.state.last_queued_llm_reply = clean
         # PlayoutTracker logs the actually played-out text after BotStoppedSpeakingFrame / InterruptionFrame.
         return prep_for_tts(clean)
 
@@ -567,6 +574,7 @@ class TurnGate(FrameProcessor):
             ):
                 self.state.opening_speech_active = False
                 self.state.opening_speech_interrupted = True
+                self.state.intro_queued = False
                 self.state.intro_resumed_awaiting_completion = False
                 elapsed = (
                     max(0.0, time.monotonic() - self.state.intro_started_at)
