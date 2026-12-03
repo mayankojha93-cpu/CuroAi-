@@ -390,7 +390,7 @@ Politely acknowledge their time, invoke `book_advisor_handoff(reason="Customer i
         )
         ack_instruction = (
             f"- If the customer acknowledges or says a greeting without asking questions (e.g. \"Yes\", \"Haanji\", \"Haan\", \"Okay\", \"Ok\", \"Alright\", \"Hello\", \"हैलो\", \"Boliye\", \"Tell me\", \"Yes speaking\", \"Haan sun raha hoon\"):\n"
-            f"  DO NOT call any tool and DO NOT ask \"{next_question}\" yet! Simply acknowledge briefly (e.g. \"Yes Sir,\") and speak ONLY the remaining intro: \"{remaining_intro}\"."
+            f"  DO NOT call any tool and DO NOT ask \"{next_question}\" yet! Also NEVER stop after just saying \"Yes Sir, I am here\" — in the SAME reply, acknowledge briefly (e.g. \"Yes Sir,\") and immediately speak the remaining intro: \"{remaining_intro}\"."
             if is_interrupted
             else (
                 "- The qualification question has ALREADY been spoken. Do NOT repeat the full valuation pitch again unless the caller explicitly asks you to repeat or say it again.\n"
