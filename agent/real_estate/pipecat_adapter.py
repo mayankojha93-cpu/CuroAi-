@@ -432,6 +432,7 @@ class LLMOutputGuard(FrameProcessor):
                 self.state.intro_question_spoken = True
                 self.state.opening_speech_interrupted = False
                 self.state.intro_completed = True
+        self.state.last_bot_utterance = clean
         # PlayoutTracker logs the actually played-out text after BotStoppedSpeakingFrame / InterruptionFrame.
         return prep_for_tts(clean)
 
