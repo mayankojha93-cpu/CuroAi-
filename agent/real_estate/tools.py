@@ -747,8 +747,8 @@ class RealEstateTools:
         category: Optional[str] = None,
         intent: Optional[str] = None,
     ) -> str:
-        """Call ONLY when the customer explicitly confirms interest OR indicates they are thinking about / considering selling, renting, or leasing out (e.g. 'looking to lease out', 'lease out', 'lease', 'rent out', 'sell', 'soch raha hoon', 'thinking about it', 'considering it', 'plan hai').
-        NEVER call this on a bare greeting such as 'Hello', 'हैलो', 'Hi', 'Okay', 'Haan', or 'Yes'.
+        """Call ONLY when the customer positively confirms interest OR indicates they are considering selling, renting, or leasing out (e.g. 'looking to lease out', 'lease out', 'rent out', 'sell', 'soch raha hoon', 'thinking about it', 'plan hai').
+        NEVER call this on a bare greeting ('Hello', 'Okay', 'Haan', 'Yes'), and NEVER call this when the caller says they are NOT interested, do NOT want to sell/rent, or already sold/rented it out (call `mark_not_interested` instead).
         Optionally accepts category ('residential'/'commercial') or intent ('sale'/'lease'/'rent') if mentioned."""
         heard_tokens = [
             w.strip(".,?!;:-_।॥")

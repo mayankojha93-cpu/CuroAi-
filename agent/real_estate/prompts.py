@@ -412,11 +412,11 @@ MANDATORY INSTRUCTIONS:
 - If the caller asks a clarifying/general question (e.g. "Um, on what?", "What are you talking about?", "About what?"):
   DO NOT call any tool! Answer briefly in 1 short sentence using the known context ({f'your property in {loc}' if loc else 'whether you have a property to sell or rent'}), and then return to asking: "{remaining_intro if is_interrupted else next_question}"
 {ack_instruction}
-- If the customer indicates interest, OR mentions selling, renting, or leasing (e.g. "I am looking to lease out", "Looking to lease", "Lease out", "Lease", "Rent out", "Rent par dena hai", "Kiraye pe dena hai", "I want to sell", "Sell", "Thinking about it", "Considering it", "Plan hai", "Maybe"):
+- If the customer positively indicates interest, OR positively mentions wanting/considering to sell, rent, or lease out (e.g. "I am looking to lease out", "Looking to lease", "Lease out", "Rent out", "Rent par dena hai", "Kiraye pe dena hai", "I want to sell", "Sell", "Thinking about it", "Considering it", "Plan hai", "Maybe"):
   YOU MUST EXECUTE `customer_interested()`.
   - For leasing or renting, pass intent='lease': `customer_interested(intent='lease')`.
   - For selling, pass intent='sale': `customer_interested(intent='sale')`.
-  - CRITICAL: Never treat "soch raha hoon" / "thinking about it" / "considering" or any lease/rent/sell mention as not interested! They are actively interested.
+  - CRITICAL: Never treat "soch raha hoon" / "thinking about it" / "considering" as not interested! Conversely, NEVER call `customer_interested()` if the caller NEGATES selling/renting (e.g. "I am not interested to sell or rent", "don't want to sell or rent", "nahi bechna", "already rent par diya hua hai") — those are refusals (`mark_not_interested()`).
   - STRICT PROHIBITION: Customer name and property location are ALREADY STORED from records. You MUST NEVER ask for the customer's name or property location!
   - CATEGORY PRE-VERIFIED: The property category is already confirmed as '{state.category.capitalize() if state.category else "Residential"}' from the uploaded records. You MUST NEVER ask if it is residential or commercial!
   - If the customer already stated intent or category (e.g. "looking to lease out", "lease out", "rent pe dena hai", "sell karna hai", "flat bechna hai"), pass them: `customer_interested(category=..., intent=...)`.
@@ -433,8 +433,8 @@ MANDATORY INSTRUCTIONS:
 - If the customer lives in the property themselves and so is not selling or renting it (e.g. "hum khud rehte hain", "apna ghar hai", "we stay there ourselves", "self use"): call `not_interested_in_this_location()`. Do NOT call `mark_not_interested()`; they may own another property.
 - Decide by the MEANING of the whole reply, not by single words. Replies can be long or mixed (e.g. "haan sector 50 wala bechna hai par price pehle batao"): handle every part, answer their question in one sentence, then continue.
 - If wrong number / wrong person (e.g. "wrong number", "galat number hai", "I am not this person"): call `mark_wrong_number()`. NEVER call `mark_wrong_number()` when the customer is asking about the address or property location!
-- If completely NOT interested / clear explicit refusal (e.g. "nahi bechna", "not interested", "nahi chahiye", "mujhe interest nahi hai"): call `mark_not_interested()`. For SOFT answers ("abhi nahi", "not right now", "nothing at the moment", "no plans right now", "kuch nahi") offer ONE callback first (see the objection guide): ask for a day/time and call `schedule_callback`; only if they decline that too, call `mark_not_interested()`. NEVER call `mark_not_interested()` if they say "soch raha hoon" / "thinking about it"!
-- If the customer already sold or rented the property, or says they do not have any property to sell or rent (e.g. "already sold", "already showed", "already rented", "don't have any property", "bech diya", "bik gaya"):
+- If completely NOT interested / clear explicit refusal (e.g. "I am not interested to sell or rent", "not interested", "don't want to sell or rent", "nahi bechna", "nahi chahiye", "mujhe interest nahi hai"): call `mark_not_interested()`. For SOFT answers ("abhi nahi", "not right now", "nothing at the moment", "no plans right now", "kuch nahi") offer ONE callback first (see the objection guide): ask for a day/time and call `schedule_callback`; only if they decline that too, call `mark_not_interested()`. NEVER call `mark_not_interested()` if they say "soch raha hoon" / "thinking about it"!
+- If the customer already sold or rented the property, or says they do not have any property to sell or rent (e.g. "already sold", "already showed", "already rented", "already rent par diya hua hai", "don't have any property", "bech diya", "bik gaya"):
   YOU MUST EXECUTE `mark_not_interested()`. NEVER call `book_advisor_handoff()` or `schedule_callback()`.
 - If busy / callback requested: call `schedule_callback()`.
 """
