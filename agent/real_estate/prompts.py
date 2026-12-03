@@ -342,9 +342,9 @@ Politely acknowledge their time, invoke `book_advisor_handoff(reason="Customer i
                 )
             )
             next_question = (
-                f"Thanks! We at My Estate Finder currently have buyers and tenants looking for properties in {spoken_loc}. Just wanted to check, would you be open to selling or renting out your {prop_word} if you received a good offer?"
+                f"We at My Estate Finder currently have buyers and tenants looking for properties in {spoken_loc}. Just wanted to check, would you be open to selling or renting out your {prop_word} if you received a good offer?"
                 if state.reply_lang == "en"
-                else f"Thanks! Humare paas My Estate Finder par abhi {spoken_loc} mein buyers aur tenants dono hain. Bas ye jaan na tha, agar aapko achha offer mile, toh kya aap apna {prop_word} sell ya rent par dene ke liye open hain?"
+                else f"Humare paas My Estate Finder par abhi {spoken_loc} mein buyers aur tenants dono hain. Bas ye jaan na tha, agar aapko achha offer mile, toh kya aap apna {prop_word} sell ya rent par dene ke liye open hain?"
             )
         else:
             intro_greeting = (
@@ -353,9 +353,9 @@ Politely acknowledge their time, invoke `book_advisor_handoff(reason="Customer i
                 else f'"{salutation_hi}, main {AGENT_PERSONA_NAME} baat kar rahi hoon My Estate Finder se."'
             )
             next_question = (
-                f"Thanks! We at My Estate Finder currently have buyers and tenants looking for properties in your area. Just wanted to check, would you be open to selling or renting out your {prop_word} if you received a good offer?"
+                f"We at My Estate Finder currently have buyers and tenants looking for properties in your area. Just wanted to check, would you be open to selling or renting out your {prop_word} if you received a good offer?"
                 if state.reply_lang == "en"
-                else f"Thanks! Humare paas My Estate Finder par abhi aapke area mein buyers aur tenants dono hain. Bas ye jaan na tha, agar aapko achha offer mile, toh kya aap apna {prop_word} sell ya rent par dene ke liye open hain?"
+                else f"Humare paas My Estate Finder par abhi aapke area mein buyers aur tenants dono hain. Bas ye jaan na tha, agar aapko achha offer mile, toh kya aap apna {prop_word} sell ya rent par dene ke liye open hain?"
             )
         is_interrupted = bool(getattr(state, "opening_speech_interrupted", False)) and not bool(getattr(state, "intro_completed", False))
         intro_q_spoken = bool(getattr(state, "intro_question_spoken", False))

@@ -291,6 +291,7 @@ class LLMOutputGuard(FrameProcessor):
         self.log_dialogue = log_dialogue
         self._buf: List[str] = []
         self._tool_seen = False
+        self._interrupted_current_llm = False
         self._end_evt = asyncio.Event()
         self._end_evt.set()
         self.on_interrupt: Optional[Callable[[], Any]] = None
@@ -307,6 +308,7 @@ class LLMOutputGuard(FrameProcessor):
         if isinstance(frame, LLMFullResponseStartFrame):
             self._buf.clear()
             self._tool_seen = False
+            self._interrupted_current_llm = False
             self._end_evt.clear()
             await self.push_frame(frame, direction)
             return
@@ -317,10 +319,13 @@ class LLMOutputGuard(FrameProcessor):
             return
 
         if type(frame) is LLMTextFrame:  # exact type: skip subclasses (TTS text frames etc.)
+            if self._interrupted_current_llm:
+                return
             self._buf.append(frame.text)
             return
 
         if isinstance(frame, InterruptionFrame):
+            self._interrupted_current_llm = True
             self._buf.clear()
             self._end_evt.set()
             self.state.llm_busy_since = 0.0
@@ -331,6 +336,12 @@ class LLMOutputGuard(FrameProcessor):
 
         if isinstance(frame, LLMFullResponseEndFrame):
             self.state.llm_busy_since = 0.0
+            if self._interrupted_current_llm:
+                self._interrupted_current_llm = False
+                self._buf.clear()
+                self._end_evt.set()
+                await self.push_frame(frame, direction)
+                return
             full = "".join(self._buf)
             self._buf.clear()
             out = await self._finalize(full)
@@ -390,6 +401,19 @@ class LLMOutputGuard(FrameProcessor):
             and any(k in full.lower() for k in ("buyers and tenants", "buyers aur tenants"))
         ):
             logger.info("🔇 Dropped duplicate Dual-Demand Hook from LLM (already spoken)")
+            return None
+        if (
+            getattr(st.step, "value", st.step) == "INTRODUCTION"
+            and (getattr(st, "opening_speech_active", False) or getattr(st, "intro_completed", False))
+            and any(k in full.lower() for k in ("calling about your property", "wali property ke baare mein", "this is kavitha", "main kavitha"))
+            and any(k in (getattr(st, "last_bot_utterance", "") or "").lower() for k in ("calling about your property", "wali property ke baare mein", "this is kavitha", "main kavitha"))
+        ):
+            logger.info("🔇 Dropped duplicate intro from LLM (already spoken/playing)")
+            return None
+        prev_bot = re.sub(r"\W+", " ", (getattr(st, "last_bot_utterance", "") or "").lower()).strip()
+        cur_bot = re.sub(r"\W+", " ", full.lower()).strip()
+        if prev_bot and cur_bot and prev_bot == cur_bot:
+            logger.info("🔇 Dropped exact duplicate LLM response")
             return None
         return self._log_and_prep(full)
 

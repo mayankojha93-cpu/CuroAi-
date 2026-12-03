@@ -494,6 +494,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
   const [loadingContacts, setLoadingContacts] = useState(false);
   const [contactSearchTerm, setContactSearchTerm] = useState('');
   const [contactFilter, setContactFilter] = useState<'ALL' | 'COMPLETED' | 'NO_ANSWER' | 'FAILED' | 'PENDING'>('ALL');
+  const [attemptFilter, setAttemptFilter] = useState<'ALL' | '0' | '1' | '2' | '3+' | 'ELIGIBLE_RETRY'>('ALL');
   const [dialingContactId, setDialingContactId] = useState<string | null>(null);
 
   // Dispositions breakdown state
@@ -729,9 +730,19 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
         contactFilter === 'ALL' ||
         norm === contactFilter;
 
-      return matchesSearch && matchesFilter;
+      const att = c.attempts || 0;
+      const maxAtt = currentCampaign.retry_attempts || 3;
+      const matchesAttempt =
+        attemptFilter === 'ALL' ||
+        (attemptFilter === '0' && att === 0) ||
+        (attemptFilter === '1' && att === 1) ||
+        (attemptFilter === '2' && att === 2) ||
+        (attemptFilter === '3+' && att >= 3) ||
+        (attemptFilter === 'ELIGIBLE_RETRY' && norm !== 'COMPLETED' && att > 0 && att < maxAtt);
+
+      return matchesSearch && matchesFilter && matchesAttempt;
     });
-  }, [contacts, contactSearchTerm, contactFilter]);
+  }, [contacts, contactSearchTerm, contactFilter, attemptFilter, currentCampaign.retry_attempts]);
 
   // Compute real metrics from calls data and campaign DB values
   const computedStats = useMemo(() => {
@@ -874,21 +885,33 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
       });
   }, [dispositionData, calls, uniqueCalled, (currentCampaign as any)?.pipeline, (currentCampaign as any)?.name]);
 
-  // Count how many contacts have call attempts available
+  // Count how many contacts have call attempts available & per-attempt breakdown
   const retryStats = useMemo(() => {
     const maxAtt = currentCampaign.retry_attempts || 3;
     let leadsWithAttemptsLeft = 0;
     let leadsExhausted = 0;
     let leadsCompleted = 0;
+    let attempt0 = 0;
+    let attempt1 = 0;
+    let attempt2 = 0;
+    let attempt3Plus = 0;
+    let eligibleForRetry = 0;
 
     contacts.forEach((c) => {
-      const norm = normalizeContactStatus(c.call_status, c.final_disposition, c.attempts);
+      const att = c.attempts || 0;
+      if (att === 0) attempt0++;
+      else if (att === 1) attempt1++;
+      else if (att === 2) attempt2++;
+      else attempt3Plus++;
+
+      const norm = normalizeContactStatus(c.call_status, c.final_disposition, att);
       if (norm === 'COMPLETED') {
         leadsCompleted++;
-      } else if (c.attempts >= maxAtt) {
+      } else if (att >= maxAtt) {
         leadsExhausted++;
       } else {
         leadsWithAttemptsLeft++;
+        if (att > 0) eligibleForRetry++;
       }
     });
 
@@ -901,6 +924,11 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
       leadsExhausted,
       leadsCompleted,
       hasAttemptsAvailable,
+      attempt0,
+      attempt1,
+      attempt2,
+      attempt3Plus,
+      eligibleForRetry,
     };
   }, [contacts, currentCampaign.retry_attempts, currentCampaign.retry_delay_minutes, currentCampaign.status]);
 
@@ -1794,6 +1822,63 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
             </div>
           </div>
 
+          {/* Attempt Breakdown Strip */}
+          {contacts.length > 0 && (
+            <div style={{
+              background: '#0E121B',
+              border: '1px solid rgba(255, 255, 255, 0.08)',
+              borderRadius: 14,
+              padding: '18px 24px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: 14,
+            }}>
+              <div>
+                <div style={{ fontSize: '0.92rem', fontWeight: 700, color: '#FFFFFF' }}>Attempt Breakdown</div>
+                <div style={{ fontSize: '0.78rem', color: '#94A3B8', marginTop: 2 }}>
+                  Click any attempt count to view those leads in Contacts
+                </div>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                {[
+                  { key: '0' as const, label: 'Pending (0)', count: retryStats.attempt0, color: '#94A3B8', bg: 'rgba(148, 163, 184, 0.12)', border: 'rgba(148, 163, 184, 0.25)' },
+                  { key: '1' as const, label: '1st Attempt', count: retryStats.attempt1, color: '#38BDF8', bg: 'rgba(56, 189, 248, 0.12)', border: 'rgba(56, 189, 248, 0.28)' },
+                  { key: '2' as const, label: '2nd Attempt', count: retryStats.attempt2, color: '#A855F7', bg: 'rgba(168, 85, 247, 0.12)', border: 'rgba(168, 85, 247, 0.28)' },
+                  ...(retryStats.attempt3Plus > 0 ? [{ key: '3+' as const, label: '3rd+ Attempt', count: retryStats.attempt3Plus, color: '#F59E0B', bg: 'rgba(245, 158, 11, 0.12)', border: 'rgba(245, 158, 11, 0.28)' }] : []),
+                  { key: 'ELIGIBLE_RETRY' as const, label: 'Eligible for Next Retry', count: retryStats.eligibleForRetry, color: '#10B981', bg: 'rgba(16, 185, 129, 0.12)', border: 'rgba(16, 185, 129, 0.28)' },
+                ].map((b) => (
+                  <button
+                    key={b.key}
+                    type="button"
+                    onClick={() => {
+                      setAttemptFilter(b.key);
+                      setContactFilter('ALL');
+                      setActiveTab('CONTACTS');
+                    }}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      padding: '7px 13px',
+                      borderRadius: 10,
+                      background: b.bg,
+                      border: `1px solid ${b.border}`,
+                      color: b.color,
+                      fontSize: '0.82rem',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <span>{b.label}:</span>
+                    <span style={{ color: '#FFFFFF', fontWeight: 700 }}>{b.count}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Section 3: Call Dispositions Breakdown Card (Replaces Outcome Breakdown) */}
           <div style={{
             background: '#0E121B',
@@ -1934,6 +2019,44 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
                 }}
                 onFocus={(e) => (e.currentTarget.style.borderColor = 'rgba(56, 189, 248, 0.5)')}
                 onBlur={(e) => (e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.1)')}
+              />
+            </div>
+
+            {/* Attempt Filter Dropdown */}
+            <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+              <select
+                value={attemptFilter}
+                onChange={(e) => setAttemptFilter(e.target.value as any)}
+                style={{
+                  padding: '9px 34px 9px 14px',
+                  borderRadius: 10,
+                  background: '#0E121B',
+                  border: '1px solid rgba(255, 255, 255, 0.12)',
+                  color: '#FFFFFF',
+                  fontSize: '0.86rem',
+                  fontWeight: 600,
+                  appearance: 'none',
+                  WebkitAppearance: 'none',
+                  cursor: 'pointer',
+                  outline: 'none',
+                  boxShadow: '0 4px 14px rgba(0, 0, 0, 0.4)',
+                }}
+              >
+                <option value="ALL">All Attempts ({contacts.length})</option>
+                <option value="0">Pending / 0 Attempts ({retryStats.attempt0})</option>
+                <option value="1">1st Attempt ({retryStats.attempt1})</option>
+                <option value="2">2nd Attempt ({retryStats.attempt2})</option>
+                <option value="3+">3rd+ Attempt ({retryStats.attempt3Plus})</option>
+                <option value="ELIGIBLE_RETRY">Eligible for Retry ({retryStats.eligibleForRetry})</option>
+              </select>
+              <ChevronDown
+                size={14}
+                style={{
+                  position: 'absolute',
+                  right: 12,
+                  color: '#94A3B8',
+                  pointerEvents: 'none',
+                }}
               />
             </div>
 
