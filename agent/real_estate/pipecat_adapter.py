@@ -558,6 +558,7 @@ class TurnGate(FrameProcessor):
         elif isinstance(frame, InterruptionFrame):
             logger.info("⚡ InterruptionFrame received")
             self._cancel_pending_turn()
+            self._last_user_text = ""
             if self.on_interrupt:
                 self.on_interrupt()
             if not self.state.intro_completed and (

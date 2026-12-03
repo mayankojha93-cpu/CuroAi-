@@ -494,7 +494,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
   const [loadingContacts, setLoadingContacts] = useState(false);
   const [contactSearchTerm, setContactSearchTerm] = useState('');
   const [contactFilter, setContactFilter] = useState<'ALL' | 'COMPLETED' | 'NO_ANSWER' | 'FAILED' | 'PENDING'>('ALL');
-  const [attemptFilter, setAttemptFilter] = useState<'ALL' | '0' | '1' | '2' | '3+' | 'ELIGIBLE_RETRY'>('ALL');
+  const [attemptFilter, setAttemptFilter] = useState<string>('ALL');
   const [dialingContactId, setDialingContactId] = useState<string | null>(null);
 
   // Dispositions breakdown state
@@ -732,13 +732,22 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
 
       const att = c.attempts || 0;
       const maxAtt = currentCampaign.retry_attempts || 3;
-      const matchesAttempt =
-        attemptFilter === 'ALL' ||
-        (attemptFilter === '0' && att === 0) ||
-        (attemptFilter === '1' && att === 1) ||
-        (attemptFilter === '2' && att === 2) ||
-        (attemptFilter === '3+' && att >= 3) ||
-        (attemptFilter === 'ELIGIBLE_RETRY' && norm !== 'COMPLETED' && att > 0 && att < maxAtt);
+      let matchesAttempt = attemptFilter === 'ALL';
+      if (attemptFilter === '0') matchesAttempt = att === 0;
+      else if (attemptFilter === '1') matchesAttempt = att === 1;
+      else if (attemptFilter === '2') matchesAttempt = att === 2;
+      else if (attemptFilter === '3+') matchesAttempt = att >= 3;
+      else if (attemptFilter === 'ELIGIBLE_RETRY') matchesAttempt = norm !== 'COMPLETED' && att > 0 && att < maxAtt;
+      else if (attemptFilter.startsWith('ROUND_')) {
+        const parts = attemptFilter.split('_');
+        const round = Number(parts[1]);
+        const mode = parts[2];
+        if (mode === 'CALLED') {
+          matchesAttempt = att >= round;
+        } else if (mode === 'REM') {
+          matchesAttempt = round === 1 ? att === 0 : (att === round - 1 && norm !== 'COMPLETED');
+        }
+      }
 
       return matchesSearch && matchesFilter && matchesAttempt;
     });
@@ -885,9 +894,9 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
       });
   }, [dispositionData, calls, uniqueCalled, (currentCampaign as any)?.pipeline, (currentCampaign as any)?.name]);
 
-  // Count how many contacts have call attempts available & per-attempt breakdown
+  // Count how many contacts have call attempts available & per-attempt round progress
   const retryStats = useMemo(() => {
-    const maxAtt = currentCampaign.retry_attempts || 3;
+    const maxAtt = Math.max(1, currentCampaign.retry_attempts || 3);
     let leadsWithAttemptsLeft = 0;
     let leadsExhausted = 0;
     let leadsCompleted = 0;
@@ -915,6 +924,27 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
       }
     });
 
+    const attemptRounds = Array.from({ length: maxAtt }, (_, idx) => {
+      const round = idx + 1;
+      const ordinal = round === 1 ? '1st' : round === 2 ? '2nd' : round === 3 ? '3rd' : `${round}th`;
+      let called = 0;
+      let remaining = 0;
+      contacts.forEach((c) => {
+        const att = c.attempts || 0;
+        const norm = normalizeContactStatus(c.call_status, c.final_disposition, att);
+        if (att >= round) {
+          called++;
+        } else if (round === 1 && att === 0) {
+          remaining++;
+        } else if (round > 1 && att === round - 1 && norm !== 'COMPLETED') {
+          remaining++;
+        }
+      });
+      const total = called + remaining;
+      const pct = total > 0 ? Math.round((called / total) * 100) : 0;
+      return { round, label: `${ordinal} Attempt`, called, remaining, total, pct };
+    });
+
     const hasAttemptsAvailable = leadsWithAttemptsLeft > 0 || currentCampaign.status !== 'COMPLETED';
 
     return {
@@ -929,6 +959,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
       attempt2,
       attempt3Plus,
       eligibleForRetry,
+      attemptRounds,
     };
   }, [contacts, currentCampaign.retry_attempts, currentCampaign.retry_delay_minutes, currentCampaign.status]);
 
@@ -1822,59 +1853,116 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
             </div>
           </div>
 
-          {/* Attempt Breakdown Strip */}
+          {/* Per-Attempt Progress Cards */}
           {contacts.length > 0 && (
             <div style={{
               background: '#0E121B',
               border: '1px solid rgba(255, 255, 255, 0.08)',
               borderRadius: 14,
-              padding: '18px 24px',
+              padding: '20px 24px',
               display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              flexWrap: 'wrap',
-              gap: 14,
+              flexDirection: 'column',
+              gap: 16,
             }}>
-              <div>
-                <div style={{ fontSize: '0.92rem', fontWeight: 700, color: '#FFFFFF' }}>Attempt Breakdown</div>
-                <div style={{ fontSize: '0.78rem', color: '#94A3B8', marginTop: 2 }}>
-                  Click any attempt count to view those leads in Contacts
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+                <div>
+                  <div style={{ fontSize: '0.95rem', fontWeight: 700, color: '#FFFFFF' }}>Attempt Progress</div>
+                  <div style={{ fontSize: '0.78rem', color: '#94A3B8', marginTop: 2 }}>
+                    Configured for {retryStats.maxAttempts} attempt{retryStats.maxAttempts > 1 ? 's' : ''} • Click Called or Remaining to view those leads
+                  </div>
                 </div>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-                {[
-                  { key: '0' as const, label: 'Pending (0)', count: retryStats.attempt0, color: '#94A3B8', bg: 'rgba(148, 163, 184, 0.12)', border: 'rgba(148, 163, 184, 0.25)' },
-                  { key: '1' as const, label: '1st Attempt', count: retryStats.attempt1, color: '#38BDF8', bg: 'rgba(56, 189, 248, 0.12)', border: 'rgba(56, 189, 248, 0.28)' },
-                  { key: '2' as const, label: '2nd Attempt', count: retryStats.attempt2, color: '#A855F7', bg: 'rgba(168, 85, 247, 0.12)', border: 'rgba(168, 85, 247, 0.28)' },
-                  ...(retryStats.attempt3Plus > 0 ? [{ key: '3+' as const, label: '3rd+ Attempt', count: retryStats.attempt3Plus, color: '#F59E0B', bg: 'rgba(245, 158, 11, 0.12)', border: 'rgba(245, 158, 11, 0.28)' }] : []),
-                  { key: 'ELIGIBLE_RETRY' as const, label: 'Eligible for Next Retry', count: retryStats.eligibleForRetry, color: '#10B981', bg: 'rgba(16, 185, 129, 0.12)', border: 'rgba(16, 185, 129, 0.28)' },
-                ].map((b) => (
-                  <button
-                    key={b.key}
-                    type="button"
-                    onClick={() => {
-                      setAttemptFilter(b.key);
-                      setContactFilter('ALL');
-                      setActiveTab('CONTACTS');
-                    }}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 8,
-                      padding: '7px 13px',
-                      borderRadius: 10,
-                      background: b.bg,
-                      border: `1px solid ${b.border}`,
-                      color: b.color,
-                      fontSize: '0.82rem',
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    <span>{b.label}:</span>
-                    <span style={{ color: '#FFFFFF', fontWeight: 700 }}>{b.count}</span>
-                  </button>
-                ))}
+
+              <div style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+                gap: 14,
+              }}>
+                {retryStats.attemptRounds.map((r) => {
+                  const accent = r.round === 1 ? '#38BDF8' : r.round === 2 ? '#A855F7' : '#F59E0B';
+                  const accentBg = r.round === 1 ? 'rgba(56, 189, 248, 0.14)' : r.round === 2 ? 'rgba(168, 85, 247, 0.14)' : 'rgba(245, 158, 11, 0.14)';
+                  return (
+                    <div
+                      key={r.round}
+                      style={{
+                        background: '#080A10',
+                        border: '1px solid rgba(255, 255, 255, 0.08)',
+                        borderRadius: 12,
+                        padding: '16px 18px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 10,
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                        <span style={{ fontSize: '0.88rem', fontWeight: 700, color: '#FFFFFF' }}>{r.label}</span>
+                        <span style={{
+                          padding: '3px 9px',
+                          borderRadius: 999,
+                          background: accentBg,
+                          color: accent,
+                          fontSize: '0.76rem',
+                          fontWeight: 700,
+                        }}>
+                          {r.called} / {r.total} called
+                        </span>
+                      </div>
+
+                      <div style={{ height: 6, borderRadius: 999, background: 'rgba(255,255,255,0.06)', overflow: 'hidden' }}>
+                        <div style={{
+                          width: `${r.pct}%`,
+                          height: '100%',
+                          background: accent,
+                          borderRadius: 999,
+                          transition: 'width 0.3s ease',
+                        }} />
+                      </div>
+
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 2 }}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAttemptFilter(`ROUND_${r.round}_CALLED`);
+                            setContactFilter('ALL');
+                            setActiveTab('CONTACTS');
+                          }}
+                          style={{
+                            background: 'rgba(16, 185, 129, 0.1)',
+                            border: '1px solid rgba(16, 185, 129, 0.25)',
+                            color: '#34D399',
+                            borderRadius: 8,
+                            padding: '5px 10px',
+                            fontSize: '0.76rem',
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          Called: {r.called}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAttemptFilter(`ROUND_${r.round}_REM`);
+                            setContactFilter('ALL');
+                            setActiveTab('CONTACTS');
+                          }}
+                          style={{
+                            background: 'rgba(245, 158, 11, 0.1)',
+                            border: '1px solid rgba(245, 158, 11, 0.25)',
+                            color: '#FBBF24',
+                            borderRadius: 8,
+                            padding: '5px 10px',
+                            fontSize: '0.76rem',
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          Remaining: {r.remaining}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -2043,11 +2131,13 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
                 }}
               >
                 <option value="ALL">All Attempts ({contacts.length})</option>
-                <option value="0">Pending / 0 Attempts ({retryStats.attempt0})</option>
-                <option value="1">1st Attempt ({retryStats.attempt1})</option>
-                <option value="2">2nd Attempt ({retryStats.attempt2})</option>
-                <option value="3+">3rd+ Attempt ({retryStats.attempt3Plus})</option>
-                <option value="ELIGIBLE_RETRY">Eligible for Retry ({retryStats.eligibleForRetry})</option>
+                {retryStats.attemptRounds.map((r) => (
+                  <React.Fragment key={r.round}>
+                    <option value={`ROUND_${r.round}_CALLED`}>{r.label} — Called ({r.called})</option>
+                    <option value={`ROUND_${r.round}_REM`}>{r.label} — Remaining ({r.remaining})</option>
+                  </React.Fragment>
+                ))}
+                <option value="ELIGIBLE_RETRY">All Eligible for Retry ({retryStats.eligibleForRetry})</option>
               </select>
               <ChevronDown
                 size={14}
