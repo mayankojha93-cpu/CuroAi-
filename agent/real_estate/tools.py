@@ -774,7 +774,7 @@ class RealEstateTools:
                 )
             return (
                 "REJECTED: The caller only gave a brief greeting/acknowledgement and has NOT said whether they want to sell or rent. "
-                "Do NOT assume sale or rent. Ask the Dual-Demand Hook: 'Thanks! We at My Estate Finder currently have buyers and tenants looking for properties in your area. Just wanted to check, would you be open to selling or renting out your flat if you received a good offer?'"
+                "Do NOT assume sale or rent. Ask the Dual-Demand Hook: 'We at My Estate Finder currently have buyers and tenants looking for properties in your area. Just wanted to check, would you be open to selling or renting out your flat if you received a good offer?'"
             )
         context_speech = self.state.get_recent_speech_context(max_turns=3)
         spoken_intent = classify_intent(context_speech)
@@ -791,7 +791,7 @@ class RealEstateTools:
                 )
             return (
                 "REJECTED: The Dual-Demand Hook has NOT been asked yet and the caller has not stated sell or rent. "
-                "Do NOT assume sale or rent. Ask the Dual-Demand Hook: 'Thanks! We at My Estate Finder currently have buyers and tenants looking for properties in your area. Just wanted to check, would you be open to selling or renting out your flat if you received a good offer?'"
+                "Do NOT assume sale or rent. Ask the Dual-Demand Hook: 'We at My Estate Finder currently have buyers and tenants looking for properties in your area. Just wanted to check, would you be open to selling or renting out your flat if you received a good offer?'"
             )
         self.state.is_interested = True
         self._apply_standalone()

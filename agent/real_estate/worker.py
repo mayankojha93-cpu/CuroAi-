@@ -617,15 +617,15 @@ async def _run_real_estate_pipeline(
                 else:
                     spoken_loc = parts[0] if parts else clean_loc
                 q = (
-                    f"Thanks! We at My Estate Finder currently have buyers and tenants looking for properties in {spoken_loc}. Just wanted to check, would you be open to selling or renting out your {prop_word} if you received a good offer?"
+                    f"We at My Estate Finder currently have buyers and tenants looking for properties in {spoken_loc}. Just wanted to check, would you be open to selling or renting out your {prop_word} if you received a good offer?"
                     if state.reply_lang == "en"
-                    else f"Thanks! Humare paas My Estate Finder par abhi {spoken_loc} mein buyers aur tenants dono hain. Bas ye jaan na tha, agar aapko achha offer mile, toh kya aap apna {prop_word} sell ya rent par dene ke liye open hain?"
+                    else f"Humare paas My Estate Finder par abhi {spoken_loc} mein buyers aur tenants dono hain. Bas ye jaan na tha, agar aapko achha offer mile, toh kya aap apna {prop_word} sell ya rent par dene ke liye open hain?"
                 )
             else:
                 q = (
-                    f"Thanks! We at My Estate Finder currently have buyers and tenants looking for properties in your area. Just wanted to check, would you be open to selling or renting out your {prop_word} if you received a good offer?"
+                    f"We at My Estate Finder currently have buyers and tenants looking for properties in your area. Just wanted to check, would you be open to selling or renting out your {prop_word} if you received a good offer?"
                     if state.reply_lang == "en"
-                    else f"Thanks! Humare paas My Estate Finder par abhi aapke area mein buyers aur tenants dono hain. Bas ye jaan na tha, agar aapko achha offer mile, toh kya aap apna {prop_word} sell ya rent par dene ke liye open hain?"
+                    else f"Humare paas My Estate Finder par abhi aapke area mein buyers aur tenants dono hain. Bas ye jaan na tha, agar aapko achha offer mile, toh kya aap apna {prop_word} sell ya rent par dene ke liye open hain?"
                 )
             state.intro_question_spoken = True
             state.last_question_asked = q
