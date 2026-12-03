@@ -235,7 +235,10 @@ class PlayoutTracker(FrameProcessor):
                 self.state.opening_speech_interrupted = False
                 self.state.intro_spoken_count = len(self.state.intro_sentences)
                 self.state.intro_completed = True
-                if getattr(self.state.step, "value", self.state.step) == "INTRODUCTION":
+                if (
+                    self.state.intro_resumed_awaiting_completion
+                    and getattr(self.state.step, "value", self.state.step) == "INTRODUCTION"
+                ):
                     self.state.intro_resumed_awaiting_completion = False
                     if self.on_intro_completed:
                         res = self.on_intro_completed()
