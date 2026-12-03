@@ -11,6 +11,7 @@ from . import fastpath as F
 
 # ---- 1. Hard refusals: regex may close the call without the LLM ------------------------------------
 HARD = ["not interested", "nahi bechna", "no thanks", "nahi chahiye", "already sold", "bech diya",
+        "Usko beche hue 5 saal ho gaye", "Arre baba maine bola na usko beche hue 5 saal ho gaye",
         "mujhe interest nahi hai", "call kaat do"]
 # ---- 2. Soft refusals: NEVER closed by regex, the LLM must offer a callback ------------------------
 SOFT = ["nothing", "nothing at the moment", "no plans", "no plans right now", "not right now",
@@ -228,14 +229,24 @@ def test_backchannel_strategy():
         await strat.process_frame(TranscriptionFrame(text="okay", user_id="u1", timestamp="1"))
         assert len(started) == 0 and len(reset) == 2
 
-        # 1-word stop words & multi-word real speech interrupt
+        # 1-word stop words, mid-pitch "hello", & multi-word real speech interrupt
         await strat.process_frame(TranscriptionFrame(text="ruko", user_id="u1", timestamp="3"))
+        await strat.process_frame(TranscriptionFrame(text="Hello", user_id="u1", timestamp="3b"))
         await strat.process_frame(TranscriptionFrame(text="Wait which property", user_id="u1", timestamp="4"))
-        assert len(started) == 2
+        assert len(started) == 3
+
+        # Inside backchannel_window, pickup "Hello" is still ignored so greeting isn't cut off
+        strat_win = PA.BackchannelAwareUserTurnStartStrategy(min_words=2, backchannel_window=10.0, use_interim=True)
+        w_started, w_reset = [], []
+        strat_win.report_user_turn_started = lambda: asyncio.sleep(0, result=w_started.append(True))
+        strat_win.trigger_reset_aggregation = lambda: asyncio.sleep(0, result=w_reset.append(True))
+        await strat_win.process_frame(BotStartedSpeakingFrame())
+        await strat_win.process_frame(TranscriptionFrame(text="Hello", user_id="u1", timestamp="4b"))
+        assert len(w_started) == 0 and len(w_reset) == 1
 
         # When bot is silent, 1-word answers work
         await strat.process_frame(BotStoppedSpeakingFrame())
         await strat.process_frame(TranscriptionFrame(text="Yes", user_id="u1", timestamp="5"))
-        assert len(started) == 3
+        assert len(started) == 4
 
     asyncio.run(_run())

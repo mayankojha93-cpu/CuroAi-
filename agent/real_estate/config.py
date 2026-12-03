@@ -55,7 +55,7 @@ TTS_SPEAKER    = os.getenv("REAL_ESTATE_TTS_SPEAKER",    "kavitha_te_conversatio
 TTS_SPEAKER_HI = os.getenv("REAL_ESTATE_TTS_SPEAKER_HI", TTS_SPEAKER)
 TTS_SPEAKER_EN = os.getenv("REAL_ESTATE_TTS_SPEAKER_EN", TTS_SPEAKER)
 
-DEFAULT_LANGUAGE = os.getenv("REAL_ESTATE_DEFAULT_LANGUAGE", "hi")
+DEFAULT_LANGUAGE = os.getenv("REAL_ESTATE_DEFAULT_LANGUAGE", "en")
 
 # TTS Delivery Dynamics
 # Pace: 1.0 = standard natural medium speed (not too fast, not too slow). Tune with REAL_ESTATE_TTS_PACE.

@@ -132,7 +132,7 @@ export const CreateCampaignModal: React.FC<CreateCampaignModalProps> = ({
   const [selectedScriptId, setSelectedScriptId] = useState<string>(() =>
     isRealEstate ? REAL_ESTATE_SCRIPT_PRESETS[0].id : 'delhi-routine'
   );
-  const [language, setLanguage] = useState('hi-IN');
+  const [language, setLanguage] = useState(() => (isRealEstate ? 'en-IN' : 'hi-IN'));
 
   // Schedule
   const [scheduleStartTime, setScheduleStartTime] = useState('09:00');
@@ -289,7 +289,7 @@ export const CreateCampaignModal: React.FC<CreateCampaignModalProps> = ({
       setName('');
       setDescription('');
       setSelectedScriptId(isRealEstate ? REAL_ESTATE_SCRIPT_PRESETS[0].id : 'delhi-routine');
-      setLanguage('hi-IN');
+      setLanguage(isRealEstate ? 'en-IN' : 'hi-IN');
       setExpectedDispositions(isRealEstate ? REAL_ESTATE_DISPOSITIONS : CANONICAL_DISPOSITIONS);
       setFileName('');
       setFileRawContent('');

@@ -599,11 +599,13 @@ async def _run_real_estate_pipeline(
         injector = SpeechInjector()
 
         async def _on_intro_completed():
-            if state.closing_spoken or state.hangup_started:
+            if state.closing_spoken or state.hangup_started or state.user_speaking:
                 return
             if getattr(state.step, "value", state.step) != "INTRODUCTION":
                 return
             if getattr(state, "intro_question_spoken", False):
+                return
+            if any(t.get("role") in ("customer", "user") for t in state.transcript):
                 return
             prop_word = "property" if (getattr(state, "category", None) or "").lower() == "commercial" else "flat"
             loc = state.initial_property_location
