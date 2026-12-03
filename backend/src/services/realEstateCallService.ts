@@ -139,7 +139,7 @@ export class RealEstateCallService {
       propertyLocation = null;
     }
 
-    const rawLang = (data.language || 'hi').trim().toLowerCase();
+    const rawLang = (data.language || 'en').trim().toLowerCase();
     const cleanLang = (rawLang === 'hi' || rawLang === 'hindi' || rawLang.startsWith('hi-') || rawLang === 'hinglish') ? 'hi' : 'en';
 
     const rawCat = (data.category || '').trim();
@@ -286,7 +286,7 @@ export class RealEstateCallService {
        VALUES ($1, $2, $3, 'initiated', 'initiated', $4, $5, 'outbound',
                'My Estate Finder — Property Intake', 'My Estate Finder', 'Sarvam AI (Priya - hi/en)', $8, 'real_estate', $6, $6, FALSE, $7)
        RETURNING *`,
-      [callId, leadId, lead.campaign_id, attempt, roomName, lead.preferred_language || 'hi', lead.category || null, campaignTts]
+      [callId, leadId, lead.campaign_id, attempt, roomName, lead.preferred_language || 'en', lead.category || null, campaignTts]
     );
     const call = insCall.rows[0];
 

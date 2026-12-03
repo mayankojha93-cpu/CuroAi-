@@ -128,7 +128,7 @@ callsRouter.post(
           const custCat = custRow.category || 'residential';
           const newLead = await query(
             `INSERT INTO real_estate_leads (id, campaign_id, owner_name, phone, preferred_language, lead_status, property_location, category)
-             VALUES (gen_random_uuid(), $1, $2, $3, 'hi', 'NEW', $4, $5)
+             VALUES (gen_random_uuid(), $1, $2, $3, 'en', 'NEW', $4, $5)
              RETURNING id`,
             [custRow.campaign_id, custRow.name, custRow.phone, custRow.address === 'Address On Record' ? null : custRow.address, custCat]
           );
@@ -253,8 +253,8 @@ callsRouter.post(
             companyName: (call as any).company_name || 'My Estate Finder',
             script: (call as any).script || 'My Estate Finder — Property Intake',
             voicePipeline: (call as any).voice_pipeline || 'Sarvam AI (Priya - hi/en)',
-            language: (call as any).language || lead.preferred_language || 'hi',
-            initialLanguage: (call as any).initial_language || lead.preferred_language || 'hi',
+            language: (call as any).language || lead.preferred_language || 'en',
+            initialLanguage: (call as any).initial_language || lead.preferred_language || 'en',
             languageSwitched: (call as any).language_switched || false,
             createdAt: call.created_at,
           },

@@ -62,13 +62,13 @@ export const TestCallView: React.FC<TestCallViewProps> = ({ onSelectCall }) => {
   const [selectedScript, setSelectedScript] = useState(() =>
     isRealEstate ? 'My Estate Finder — Property Intake (Priya)' : 'Airtel Wi-Fi Router Return'
   );
-  const [selectedLanguage, setSelectedLanguage] = useState(() => (isRealEstate ? 'Hinglish' : 'English'));
+  const [selectedLanguage, setSelectedLanguage] = useState(() => 'English');
 
   useEffect(() => {
     if (isRealEstate) {
       setSelectedScript('My Estate Finder — Property Intake (Priya)');
       setCompanyName('My Estate Finder');
-      setSelectedLanguage('Hinglish');
+      setSelectedLanguage('English');
       setPropertyLocation('DLF Phase 5, Sector 54, Gurgaon');
     } else {
       setSelectedScript('Airtel Wi-Fi Router Return');
@@ -87,7 +87,7 @@ export const TestCallView: React.FC<TestCallViewProps> = ({ onSelectCall }) => {
     if (found) {
       setCompanyName(found.defaultOrg);
       if (found.id === 'my_estate_finder') {
-        setSelectedLanguage('Hinglish');
+        setSelectedLanguage('English');
         setPropertyLocation('DLF Phase 5, Sector 54, Gurgaon');
       }
     }

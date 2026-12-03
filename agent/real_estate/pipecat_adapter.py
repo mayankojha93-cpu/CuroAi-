@@ -418,8 +418,10 @@ def _looks_unfinished(text: str) -> bool:
 
 _ALWAYS_INTERRUPT_WORDS = {
     "wait", "stop", "hold", "ruko", "ruk", "thairo", "nahi", "nahin", "nhi", "no", "suno",
-    "रुको", "रुक", "ठहरो", "नहीं", "नही", "सुनो", "बंद",
+    "arre", "are", "excuse",
+    "रुको", "रुक", "ठहरो", "नहीं", "नही", "सुनो", "बंद", "अरे",
 }
+_ATTENTION_HELLO_WORDS = {"hello", "halo", "helo", "हेलो", "हैलो"}
 
 
 class BackchannelAwareUserTurnStartStrategy(MinWordsUserTurnStartStrategy):
@@ -449,6 +451,15 @@ class BackchannelAwareUserTurnStartStrategy(MinWordsUserTurnStartStrategy):
             if tokens and any(tok in _ALWAYS_INTERRUPT_WORDS for tok in tokens):
                 logger.info(f"✋ Stop-word interruption: {text!r}")
                 await self.report_user_turn_started()
+                return
+            # Saying "Hello" mid-pitch (after the initial pickup window) means the caller is trying to stop the bot.
+            if tokens and all(tok in _ATTENTION_HELLO_WORDS for tok in tokens):
+                if (time.monotonic() - self._bot_started_at) >= self._backchannel_window:
+                    logger.info(f"✋ Attention-word interruption: {text!r}")
+                    await self.report_user_turn_started()
+                    return
+                logger.info(f"🤫 Ignored pickup 'hello' in backchannel window: {text!r}")
+                await self.trigger_reset_aggregation()
                 return
             if _is_neutral_utterance(text):
                 logger.info(f"🤫 Ignored backchannel during bot speech: {text!r}")
