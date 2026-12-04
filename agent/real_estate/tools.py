@@ -1365,10 +1365,23 @@ class RealEstateTools:
             f"leased={self.state.is_currently_leased}, imm_occ={self.state.immediate_occupancy}"
         )
 
-        # Caller called it standalone / independent -> unit number & floor are not applicable.
-        if not self.state.is_standalone and is_standalone_from_speech(self.state.last_user_text):
-            self.state.is_standalone = True
-            logger.info("Standalone/independent property detected -> skipping unit number & floor")
+        if not self.state.is_standalone:
+            recent = self.state.get_recent_speech_context(max_turns=8) if hasattr(self.state, "get_recent_speech_context") else self.state.last_user_text
+            if is_standalone_from_speech(self.state.last_user_text) or is_standalone_from_speech(recent):
+                self.state.is_standalone = True
+                logger.info("Standalone/independent property detected -> skipping unit number & floor")
+
+        if self.state.step in (RealEstateStep.ASK_SHARE_DETAILS, RealEstateStep.CATEGORY_SELECT):
+            cat = self.state.category or "residential"
+            intn = self.state.intent or "sale"
+            if cat == "residential" and intn == "sale":
+                await self._go(RealEstateStep.RESIDENTIAL_SALE)
+            elif cat == "residential" and intn == "lease":
+                await self._go(RealEstateStep.RESIDENTIAL_LEASE)
+            elif cat == "commercial" and intn == "sale":
+                await self._go(RealEstateStep.COMMERCIAL_SALE)
+            else:
+                await self._go(RealEstateStep.COMMERCIAL_LEASE)
 
         missing = self.state.get_missing_fields()
         sync_fn = getattr(self, "sync_state_func", None)
@@ -1704,7 +1717,7 @@ class RealEstateTools:
         elif step == RealEstateStep.CATEGORY_SELECT:
             return [self.set_category_and_intent] + self._objection_tools()
         elif step == RealEstateStep.ASK_SHARE_DETAILS:
-            return [self.confirm_share_details_now] + self._objection_tools()
+            return [self.confirm_share_details_now, self.save_property_details] + self._objection_tools()
         elif step in (
             RealEstateStep.RESIDENTIAL_SALE,
             RealEstateStep.RESIDENTIAL_LEASE,

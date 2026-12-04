@@ -205,6 +205,7 @@ class PlayoutTracker(FrameProcessor):
         if isinstance(frame, BotStartedSpeakingFrame):
             logger.info("🔊 Bot started speaking")
             self.speaking = True
+            self.state.llm_busy_since = 0.0
             self._started_at = time.monotonic()
             self._spoken_chunks.clear()
             self._interrupted_this_turn = False
@@ -335,8 +336,8 @@ class LLMOutputGuard(FrameProcessor):
             return
 
         if isinstance(frame, LLMFullResponseEndFrame):
-            self.state.llm_busy_since = 0.0
             if self._interrupted_current_llm:
+                self.state.llm_busy_since = 0.0
                 self._interrupted_current_llm = False
                 self._buf.clear()
                 self._end_evt.set()
@@ -349,6 +350,9 @@ class LLMOutputGuard(FrameProcessor):
                 logger.info(f"🔇 Dropped LLM reply while caller is speaking: {out[:80]!r}")
                 out = None
             if out:
+                # Keep llm_busy_since active through TTS synthesis until BotStartedSpeakingFrame
+                # so SilenceGuard never fires "are you still there?" while TTS is generating audio.
+                self.state.llm_busy_since = time.time()
                 sentences = [s.strip() for s in re.split(r"(?<=[.!?।])\s+", out.strip()) if s.strip()]
                 for sent in (sentences or [out]):
                     await self.push_frame(LLMTextFrame(sent), FrameDirection.DOWNSTREAM)
@@ -361,6 +365,8 @@ class LLMOutputGuard(FrameProcessor):
                     self.state.opening_speech_active = True
                     self.state.intro_started_at = 0.0
                     self.state.intro_resumed_awaiting_completion = True
+            else:
+                self.state.llm_busy_since = 0.0
             self._end_evt.set()
             await self.push_frame(frame, direction)
             return
@@ -500,6 +506,7 @@ class BackchannelAwareUserTurnStartStrategy(MinWordsUserTurnStartStrategy):
         self._bot_started_at = 0.0
         self._non_bc_words = 0
         self._vad_bargein_task: Optional[asyncio.Task] = None
+        self._in_silence_check = False
 
     def _cancel_vad_bargein(self):
         if self._vad_bargein_task and not self._vad_bargein_task.done():
@@ -521,6 +528,10 @@ class BackchannelAwareUserTurnStartStrategy(MinWordsUserTurnStartStrategy):
                         pass
 
                 self._vad_bargein_task = asyncio.create_task(_sustained_vad_interrupt())
+        elif isinstance(frame, TTSTextFrame):
+            t_low = (getattr(frame, "text", "") or "").lower()
+            if "are you still there" in t_low or "kya aap line par hain" in t_low:
+                self._in_silence_check = True
         elif isinstance(frame, UserStoppedSpeakingFrame):
             self._cancel_vad_bargein()
             self._non_bc_words = 0
@@ -534,12 +545,19 @@ class BackchannelAwareUserTurnStartStrategy(MinWordsUserTurnStartStrategy):
     async def _handle_bot_stopped_speaking(self, frame):
         self._cancel_vad_bargein()
         self._non_bc_words = 0
+        self._in_silence_check = False
         await super()._handle_bot_stopped_speaking(frame)
 
     async def _handle_transcription(self, frame):
         if self._bot_speaking:
             from .agent import _is_neutral_utterance
             text = (getattr(frame, "text", "") or "").strip()
+            if self._in_silence_check and text:
+                # Caller is answering "Hello, are you still there?" — never swallow "Yes"/"Hello" as backchannel.
+                self._cancel_vad_bargein()
+                self._non_bc_words = 0
+                await self.report_user_turn_started()
+                return
             tokens = [w.strip(".,?!;:-।॥\"'").lower() for w in text.split() if w.strip(".,?!;:-।॥\"'")]
             if tokens and any(tok in _ALWAYS_INTERRUPT_WORDS for tok in tokens):
                 logger.info(f"✋ Stop-word interruption: {text!r}")
@@ -649,6 +667,10 @@ class TurnGate(FrameProcessor):
                     if isinstance(msgs, list) and msgs and isinstance(msgs[0], dict) and msgs[0].get("role") == "system":
                         from .prompts import get_step_instructions
                         msgs[0]["content"] = get_step_instructions(self.state)
+        elif isinstance(frame, TTSTextFrame):
+            t_low = (getattr(frame, "text", "") or "").lower()
+            if "are you still there" in t_low or "kya aap line par hain" in t_low:
+                self._in_silence_check = True
         elif isinstance(frame, UserStoppedSpeakingFrame):
             logger.info("🔇 VAD: User stopped speaking")
             self.state.user_speaking = False
