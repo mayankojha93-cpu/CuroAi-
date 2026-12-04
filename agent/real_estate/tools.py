@@ -393,9 +393,9 @@ def is_standalone_from_speech(text: Any) -> bool:
 def other_property_question(lang: str) -> str:
     """Scenario B: asked right after the caller refuses the property at the given location."""
     return (
-        "Understood, Sir... Do you have any other property in mind that you might want to sell or rent out?"
+        "Understood... Do you have any other property in mind that you might want to sell or rent out?"
         if lang == "en"
-        else "Samajh gayi Sir... Kya aapki koi doosri property hai, jise aap sell ya rent out karna chahte hain?"
+        else "Samajh gayi... Kya aapki koi doosri property hai, jise aap sell ya rent out karna chahte hain?"
     )
 
 
@@ -407,13 +407,13 @@ def sell_or_rent_question(lang: str, has_loc: bool = True, loc: Optional[str] = 
         clean_loc = loc.split(";")[0].strip() if loc else ""
         if clean_loc:
             return (
-                f"Hello Sir, this is {AGENT_PERSONA_NAME} from My Estate Finder. I'm calling regarding your property in {clean_loc} — were you looking to sell or rent it out?"
+                f"Hello, this is {AGENT_PERSONA_NAME} from My Estate Finder. I'm calling regarding your property in {clean_loc} — were you looking to sell or rent it out?"
                 if lang == "en"
                 else f"Ji, main {AGENT_PERSONA_NAME} baat kar rahi hoon My Estate Finder se. Aapki {clean_loc} wali property ke silsile mein call kiya tha — kya aap use sell karne ka plan kar rahe hain ya rent out?"
             )
         else:
             return (
-                f"Hello Sir, this is {AGENT_PERSONA_NAME} from My Estate Finder. Were you looking to sell or rent out any property?"
+                f"Hello, this is {AGENT_PERSONA_NAME} from My Estate Finder. Were you looking to sell or rent out any property?"
                 if lang == "en"
                 else f"Ji, main {AGENT_PERSONA_NAME} baat kar rahi hoon My Estate Finder se. Main yeh pooch rahi thi ki kya aap apni koi property sell ya rent karne ka plan kar rahe hain?"
             )
@@ -434,7 +434,7 @@ def sell_or_rent_question(lang: str, has_loc: bool = True, loc: Optional[str] = 
 def ask_new_location_question(lang: str) -> str:
     """Scenario B2: asked when the caller says they have another property."""
     return (
-        "Great, Sir! Which area or sector is that property in?"
+        "Great! Which area or sector is that property in?"
         if lang == "en"
         else "Achha ji... wo property kis area ya sector mein hai?"
     )
@@ -544,27 +544,27 @@ class RealEstateTools:
     # Never ends with a blunt period, so TTS doesn't drop pitch mechanically.
     _ACK_HI = (
         "Achha ji, ",
-        "Haanji Sir... ",
+        "Haanji... ",
         "Theek hai ji, ",
-        "Samajh gayi Sir... ",
-        "Ji noted Sir, ",
-        "Bilkul Sir, ",
+        "Samajh gayi... ",
+        "Ji noted, ",
+        "Bilkul, ",
         "Achha, theek hai ji... ",
-        "Right Sir, noted... ",
-        "Perfect Sir, ",
+        "Right, noted... ",
+        "Perfect, ",
     )
     _ACK_EN = (
-        "Got it, Sir... ",
-        "Sure Sir, ",
-        "Alright, Sir... ",
-        "Understood, Sir... ",
-        "Great, Sir... ",
-        "Right, noted Sir... ",
-        "Perfect, Sir... ",
+        "Got it... ",
+        "Sure, ",
+        "Alright... ",
+        "Understood... ",
+        "Great... ",
+        "Right, noted... ",
+        "Perfect... ",
         "Okay, great... ",
     )
-    _SHORT_ACK_HI = ("achha ji", "theek hai ji", "perfect Sir", "noted ji", "great Sir", "bilkul Sir")
-    _SHORT_ACK_EN = ("got it, Sir", "perfect, Sir", "noted, Sir", "great, Sir", "alright, Sir")
+    _SHORT_ACK_HI = ("achha ji", "theek hai ji", "perfect", "noted ji", "great", "bilkul")
+    _SHORT_ACK_EN = ("got it", "perfect", "noted", "great", "alright")
 
     def _pick(self, pool):
         """Random choice that never repeats the previous acknowledgement (same opening word every turn
@@ -804,8 +804,8 @@ class RealEstateTools:
 
         # Both customer name and property location are already provided from data/records.
         # It is STRICTLY FORBIDDEN to ask customer name or property location.
-        if not self.state.owner_name_confirmed:
-            self.state.owner_name_confirmed = (self.state.owner_name or "").strip() or "Sir"
+        if not self.state.owner_name_confirmed and (self.state.owner_name or "").strip():
+            self.state.owner_name_confirmed = (self.state.owner_name or "").strip()
 
         detected_cat, detected_int = _grounded(category, intent, context_speech)
         if detected_int and not spoken_intent:

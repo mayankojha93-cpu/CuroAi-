@@ -134,7 +134,7 @@ def _build_greeting(state: RealEstateState) -> str:
     """Builds the opening greeting line according to customer name, property records, and language."""
     loc = state.initial_property_location
     name_call = _owner_call_name(state)
-    salutation_en = f"Hello {name_call}" if name_call != "Sir" else "Hello Sir"
+    salutation_en = f"Hello {name_call} ji" if name_call != "Sir" else "Hello Sir"
     salutation_hi = f"Hello {name_call} ji" if name_call != "Sir" else "Hello Sir"
     if loc:
         clean_loc = loc.split(";")[0].strip()
@@ -146,7 +146,11 @@ def _build_greeting(state: RealEstateState) -> str:
         else:
             spoken_loc = parts[0] if parts else clean_loc
         return (
-            f"Hi {name_call if name_call != 'Sir' else 'Sir'}, this is {AGENT_PERSONA_NAME}, calling about your property in {spoken_loc}."
+            (
+                f"Hi {name_call} ji, this is {AGENT_PERSONA_NAME}, calling about your property in {spoken_loc}."
+                if name_call != "Sir"
+                else f"Hi Sir, this is {AGENT_PERSONA_NAME}, calling about your property in {spoken_loc}."
+            )
             if state.reply_lang == "en"
             else f"Hi {name_call} ji, main {AGENT_PERSONA_NAME} bol rahi hoon, aapki {spoken_loc} wali property ke baare mein call kiya tha."
             if name_call != "Sir"
@@ -780,10 +784,10 @@ async def _run_real_estate_pipeline(
                         return
                     en = state.reply_lang == "en"
                     if silence.prompts == 1:
-                        line = "Hello Sir, are you still there?" if en else "Hello Sir, kya aap line par hain?"
+                        line = "Hello, are you still there?" if en else "Hello, kya aap line par hain?"
                     else:
-                        line = ("Sir, if this is a bad time, I can call you back later." if en
-                                else "Sir, agar abhi busy hain toh main baad mein call kar sakti hoon.")
+                        line = ("If this is a bad time, I can call you back later." if en
+                                else "Agar abhi busy hain toh main baad mein call kar sakti hoon.")
                     # PlayoutTracker logs the line to transcript once it plays out.
                     session.say(line)
             except asyncio.CancelledError:
