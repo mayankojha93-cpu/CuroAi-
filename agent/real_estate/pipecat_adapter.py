@@ -419,6 +419,14 @@ class LLMOutputGuard(FrameProcessor):
         if cur_bot and ((prev_bot and prev_bot == cur_bot) or (prev_queued and prev_queued == cur_bot)):
             logger.info("🔇 Dropped exact duplicate LLM response")
             return None
+        cur_words = set(cur_bot.split())
+        for prev_ref in (prev_queued, prev_bot):
+            prev_words = set(prev_ref.split())
+            if len(cur_words) >= 5 and len(prev_words) >= 5:
+                overlap = len(cur_words & prev_words) / max(len(cur_words), len(prev_words))
+                if overlap >= 0.80:
+                    logger.info(f"🔇 Dropped near-duplicate LLM response ({overlap:.0%} overlap)")
+                    return None
         _apology_kws = ("did not quite catch", "didn't quite catch", "trouble understanding", "please repeat what you said", "please rephrase that")
         if any(k in full.lower() for k in _apology_kws) and any(k in prev_queued for k in ("did not quite catch", "didn t quite catch", "trouble understanding", "please repeat", "please rephrase")):
             logger.info("🔇 Dropped consecutive 'did not quite catch' apology")
@@ -891,6 +899,7 @@ class PipecatSession:
                 if expected_epoch != self._turn_epoch or self.state.user_speaking:
                     logger.info(f"🔇 Dropped stale fast reply (interrupted/user speaking): '{text}'")
                     return
+                self.state.last_queued_llm_reply = text
                 self.say(text)
 
             await params.result_callback(
