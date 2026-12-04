@@ -349,15 +349,15 @@ _STANDALONE_RE = re.compile(
     r"independent\s+(house|villa|building|property|kothi|bungalow|bunglow|home|duplex)|"
     r"(entire|whole|poora|pura|puri|poori)\s+(building|property|house|office|kothi|bungalow|villa)|"
     r"(single|individual)\s+(house|building|kothi|bungalow|property)|"
-    r"\b(row\s*house|duplex|triplex|farm\s*house|farmhouse)\b|"
-    r"(?:it'?s\s+a\s+|yeh\s+|ye\s+|meri\s+|mera\s+|hamara\s+|apna\s+|is\s+a\s+)\b(villa|kothi|bungalow|bunglow)\b|"
+    r"\b(row\s*house|duplex|triplex|farm\s*house|farmhouse|villa|kothi|bungalow|bunglow)\b|"
+    r"(?:it'?s\s+(?:a\s+)?|yeh\s+|ye\s+|meri\s+|mera\s+|hamara\s+|apna\s+|is\s+a\s+|(?:i|we)\s+(?:have|own)\s+(?:a\s+)?|residential\s+|commercial\s+|khali\s+|empty\s+)\b(plot)\b|"
     r"(unit|flat|floor)\s*(number)?\s*(hai\s*hi\s*nahi|hota\s*hi\s*nahi|nahi\s*hota|nahi\s*hai|nhi\s*hai)\b|"
     r"(?:there\s+is\s+)?no\s+(?:separate\s+)?(?:unit|flat|floor)\s*(?:number)?\s*(?:hota|hai)?\b|"
     r"(?:koi\s+)?(?:unit|flat|floor)\s*(?:number)?\s*(?:nahi|nhi)\s*(?:hota|hai)?\b"
     r")(?![a-z])",
     re.IGNORECASE,
 )
-_STANDALONE_DEV = re.compile(r"(स्टैंड\s?अलोन|स्टैंडअलोन|स्टैंडर्ड\s?अलोन|इंडिपेंडेंट\s*(हाउस|विला|कोठी|बिल्डिंग)|(पूरा|पूरी)\s*(मकान|बिल्डिंग|कोठी|बंगला))")
+_STANDALONE_DEV = re.compile(r"(स्टैंड\s?अलोन|स्टैंडअलोन|स्टैंडर्ड\s?अलोन|इंडिपेंडेंट\s*(हाउस|विला|कोठी|बिल्डिंग)|(पूरा|पूरी)\s*(मकान|बिल्डिंग|कोठी|बंगला)|विला|प्लॉट|कोठी|बंगला)")
 _STANDALONE_NEG_RE = re.compile(
     r"(not\s+(a\s+|an\s+)?(stand[\s\-]?alone|free[\s\-]?standing|independent)"
     r"|(stand[\s\-]?alone|free[\s\-]?standing|independent)\s+(nahi|nahin|nhi)"
@@ -679,9 +679,11 @@ class RealEstateTools:
         """'independent house' / 'standalone' / 'freestanding building' said in the caller's latest words
         -> no unit number or floor exists, so get_missing_fields() must stop asking for them. Called before
         every tool that computes the next question, so it also works when it is said at the very first reply."""
-        if not self.state.is_standalone and is_standalone_from_speech(self.state.last_user_text):
-            self.state.is_standalone = True
-            logger.info("Standalone/independent property -> unit number & floor will be skipped")
+        if not self.state.is_standalone:
+            recent = self.state.get_recent_speech_context(max_turns=8) if hasattr(self.state, "get_recent_speech_context") else self.state.last_user_text
+            if is_standalone_from_speech(self.state.last_user_text) or is_standalone_from_speech(recent):
+                self.state.is_standalone = True
+                logger.info("Standalone/independent/villa/plot property -> unit number & floor will be skipped")
 
     async def _go(self, next_step: RealEstateStep):
         """Transition step and synchronize agent instructions and available tools."""
