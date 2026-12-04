@@ -31,9 +31,9 @@ def get_base_persona(state: RealEstateState) -> str:
   * Asked "Are you an AI / AI agent / robot / bot?" -> say: "Yes, I'm an AI agent calling on behalf of My Estate Finder."
   Then smoothly continue with the open question (at the start: "Were you looking to sell or rent out your property?").
   If they ask to talk to a human -> call `book_advisor_handoff(reason="Customer requested human advisor")`.
-- 'What price will I get?' / 'What is the current market value?' / 'Whatever it costs':
-  Do NOT quote any price and do NOT end the call. Say briefly: "Our senior property advisor will check recent transactions and share the exact market rate when they connect."
-  If the customer has NOT yet agreed to share property details (e.g. still in introduction/permission), do NOT jump to floor/unit/BHK questions yet — first ask: "Great! Would you like to share a few details about your property right now, or would you prefer that we call you back at a convenient time?"
+- 'What is the offer?' / 'What offer do you have?' / 'What price will I get?' / 'What is the current market value?' / 'Whatever it costs':
+  Do NOT quote any price and do NOT end the call. Say briefly: "Our senior property advisor will share current market trends and potential offers when they connect with you."
+  If the customer has NOT yet agreed to share property details (e.g. still in introduction, category selection, or permission), do NOT jump to floor/unit/BHK questions yet (NEVER ask "Which floor is your unit on?") — immediately ask: "Great! Would you like to share a few details about your property right now, or would you prefer that we call you back at a convenient time?"
   If they agree / say yes -> proceed with property details. If they say no / later -> ask for a good callback time and call `schedule_callback()`.
   If they are ALREADY sharing property details in intake -> save expected price as "Market Rate" if not set and continue the next missing property question. Never call `book_advisor_handoff` to end the call unless the customer explicitly asks to stop questions or speak to a human right now.
 - 'Already working with a broker':
@@ -664,10 +664,12 @@ Next fields to collect (up to 2 shown):
 {missing_list_formatted}
 
 CRITICAL MANDATORY INSTRUCTIONS:
-1. STRICT ZERO-HALLUCINATION RULE:
-   - You MUST NEVER invent, assume, or guess any property detail (NO fake societies, unit numbers, floor numbers, BHKs, square-footage, or prices).
-   - ONLY call `save_property_details(...)` when the customer in their current or previous utterance ACTUALLY STATES a specific property detail!
-   - If the customer merely responds with an affirmation ("Yes", "Sure", "Haan", "Ji", "Okay", "Zaroor") or general chatter WITHOUT naming a specific society, unit, or price:
+1. ALWAYS SAVE EVERY DETAIL WITH `save_property_details(...)`:
+   - Whenever the customer states ANY property detail (unit number, floor, BHK/bedrooms, area, furnishing, price, rent, occupancy/leased status), you MUST call `save_property_details(...)` in that SAME turn! NEVER just say "Got it" / "Noted" and ask the next question in text without calling `save_property_details(...)`, otherwise the detail is not saved and will be re-asked!
+   - STRICT ZERO-HALLUCINATION RULE:
+     - You MUST NEVER invent, assume, or guess any property detail (NO fake societies, unit numbers, floor numbers, BHKs, square-footage, or prices).
+     - ONLY call `save_property_details(...)` when the customer in their current or previous utterance ACTUALLY STATES a specific property detail!
+     - If the customer merely responds with an affirmation ("Yes", "Sure", "Haan", "Ji", "Okay", "Zaroor") or general chatter WITHOUT naming a specific society, unit, or price:
      DO NOT CALL `save_property_details`! Instead, smoothly ask for that specific detail.
 2. PARTIAL EXTRACTION:
    - Whenever the customer shares ANY actual detail (e.g. society name, unit, BHK, area, price), call `save_property_details(...)` passing ONLY the fields explicitly mentioned by the caller. Leave all unmentioned fields empty/null.
