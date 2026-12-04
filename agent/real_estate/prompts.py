@@ -385,7 +385,7 @@ Politely acknowledge their time, invoke `book_advisor_handoff(reason="Customer i
             else (
                 "The opening greeting and qualification question have ALREADY been spoken. Listen to the caller and do NOT repeat the full pitch unless they explicitly ask you to repeat."
                 if intro_q_spoken
-                else "The opening greeting has ALREADY been spoken. Now ask the customer if they are looking to sell or rent out the property."
+                else f'The opening greeting has ALREADY been spoken. Now speak the Dual-Demand Hook verbatim (do NOT shorten it): "{next_question}"'
             )
         )
         ack_instruction = (
@@ -397,7 +397,7 @@ Politely acknowledge their time, invoke `book_advisor_handoff(reason="Customer i
                 "  If the customer only said a greeting or acknowledgement ('Hello', 'Haanji', 'Boliye'), respond briefly in 1 short sentence (e.g. \"Yes Sir, please tell me — are you looking to sell or rent?\") without repeating the full pitch."
                 if intro_q_spoken
                 else f"- If the customer acknowledges or answers the greeting without asking questions (e.g. \"Yes\", \"Haanji\", \"Haan\", \"Okay\", \"Ok\", \"Alright\", \"Hello\", \"हैलो\", \"Boliye\", \"Tell me\", \"Yes speaking\", \"Haan sun raha hoon\"):\n"
-                f"  DO NOT call any tool! Simply continue/ask: \"{next_question}\""
+                f"  DO NOT call any tool! Speak this exact Dual-Demand Hook verbatim (do NOT shorten or paraphrase it as 'Yes Sir, please tell me — are you looking to sell or rent?'): \"{next_question}\""
             )
         )
         return base + f"""
