@@ -92,8 +92,8 @@ PREEMPTIVE_GENERATION = os.getenv("PREEMPTIVE_GENERATION", "1") == "1"
 FAST_TOOL_REPLY = os.getenv("FAST_TOOL_REPLY", "1") == "1"
 # LATENCY_LOG=1 : per-turn EOU / LLM TTFT / TTS TTFB breakdown in the logs.
 LATENCY_LOG = os.getenv("LATENCY_LOG", "1") == "1"
-# VAD silence needed to end a speech segment (0.55s + USER_SPEECH_TIMEOUT 0.60s = 1.15s total, avoiding mid-answer cut-offs).
-VAD_MIN_SILENCE = float(os.getenv("VAD_MIN_SILENCE", "0.55"))
+# VAD silence needed to end a speech segment (0.25s + USER_SPEECH_TIMEOUT 0.15s = 0.40s total).
+VAD_MIN_SILENCE = float(os.getenv("VAD_MIN_SILENCE", "0.25"))
 # Silero VAD speech confidence threshold (0.75-0.80 filters out background chatter, TV noise, and distant voices)
 VAD_CONFIDENCE = float(os.getenv("VAD_CONFIDENCE", "0.75"))
 # Real-time RNNoise filter for incoming caller audio stream (suppresses ambient noise, fans, traffic)
@@ -155,6 +155,6 @@ SILENCE_HANGUP_SECONDS = float(os.getenv("SILENCE_HANGUP_SECONDS", "5"))
 MAX_SILENCE_PROMPTS = int(os.getenv("MAX_SILENCE_PROMPTS", "2"))
 RECORD_CALLS = os.getenv("RECORD_CALLS", "1") == "1"
 # Extra wait after VAD reports silence before the caller's turn is considered finished (collects late STT words).
-USER_SPEECH_TIMEOUT = float(os.getenv("USER_SPEECH_TIMEOUT", "0.6"))
+USER_SPEECH_TIMEOUT = float(os.getenv("USER_SPEECH_TIMEOUT", "0.15"))
 # Extra grace wait when the latest transcript looks mid-sentence ("2 BHK... aur...", "1 crore...").
-UNFINISHED_TURN_GRACE_SECS = float(os.getenv("UNFINISHED_TURN_GRACE_SECS", "0.55"))
+UNFINISHED_TURN_GRACE_SECS = float(os.getenv("UNFINISHED_TURN_GRACE_SECS", "0.40"))
