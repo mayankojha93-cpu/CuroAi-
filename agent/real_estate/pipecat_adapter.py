@@ -513,9 +513,9 @@ class BackchannelAwareUserTurnStartStrategy(MinWordsUserTurnStartStrategy):
 
                 async def _sustained_vad_interrupt():
                     try:
-                        await asyncio.sleep(0.65)
+                        await asyncio.sleep(0.35)
                         if self._bot_speaking:
-                            logger.info("✋ Sustained VAD speech (0.65s) during bot speech -> interrupting")
+                            logger.info("✋ Sustained VAD speech (0.35s) during bot speech -> interrupting")
                             await self.report_user_turn_started()
                     except asyncio.CancelledError:
                         pass
