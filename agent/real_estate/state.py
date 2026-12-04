@@ -325,7 +325,7 @@ class RealEstateState:
                 "id": "unit_floor",
                 "label": "Unit number and floor",
                 "question_en": "Could you share the unit number, and which floor it's on?",
-                "question_hi": "Unit number kya rahega Sir, aur kaun se floor par hai?",
+                "question_hi": "Unit number kya rahega, aur kaun se floor par hai?",
             }
         elif not self.unit_number:
             fl = str(self.floor_number or "").strip()
@@ -334,7 +334,7 @@ class RealEstateState:
                 "id": "unit_floor",
                 "label": "Unit number",
                 "question_en": f"Got it, {fl_clean}. And what is the unit or flat number?",
-                "question_hi": f"Theek hai Sir, {fl_clean}. Aur unit ya flat number kya hai?",
+                "question_hi": f"Theek hai, {fl_clean}. Aur unit ya flat number kya hai?",
             }
         else:
             un = str(self.unit_number or "").strip()
@@ -342,7 +342,7 @@ class RealEstateState:
                 "id": "unit_floor",
                 "label": "Floor number",
                 "question_en": f"Got it, unit {un}. And which floor is it on?",
-                "question_hi": f"Theek hai Sir, flat {un}. Aur kaun se floor par hai?",
+                "question_hi": f"Theek hai, flat {un}. Aur kaun se floor par hai?",
             }
 
     def get_missing_fields(self) -> List[Dict[str, str]]:
@@ -365,14 +365,14 @@ class RealEstateState:
                         "id": "location",
                         "label": "Location or sector",
                         "question_en": "Which area or sector is the property located in?",
-                        "question_hi": "Ye property kis area ya sector mein hai Sir?",
+                        "question_hi": "Ye property kis area ya sector mein hai?",
                     })
                 if not self.project_or_society:
                     missing.append({
                         "id": "society_sector",
                         "label": "Society or project name",
                         "question_en": "And which society or project name is it?",
-                        "question_hi": "Aur society ya project ka naam kya hai Sir?",
+                        "question_hi": "Aur society ya project ka naam kya hai?",
                     })
             if not (self.unit_number and self.floor_number):
                 missing.append(self._unit_floor_slot())
@@ -388,21 +388,21 @@ class RealEstateState:
                     "id": "approx_area",
                     "label": "Approximate area in square feet",
                     "question_en": "And roughly how much super area would that be, in square feet?",
-                    "question_hi": "Aur lagbhag kitna area hoga Sir... square feet mein?",
+                    "question_hi": "Aur lagbhag kitna area hoga... square feet mein?",
                 })
             if not self.furnishing_status:
                 missing.append({
                     "id": "furnishing",
                     "label": "Unfurnished, semi-furnished, or fully furnished",
                     "question_en": "And what about the furnishing... is it semi-furnished, or fully furnished?",
-                    "question_hi": "Waise furnishing kaisi hai Sir... semi-furnished hai, ya fully furnished?",
+                    "question_hi": "Waise furnishing kaisi hai... semi-furnished hai, ya fully furnished?",
                 })
             if not self.expected_sale_price:
                 missing.append({
                     "id": "sale_price",
                     "label": "Expected sale price",
                     "question_en": "Right, and what kind of price are you expecting for it?",
-                    "question_hi": "Aur price ke baare mein Sir... kitna expect kar rahe hain aap?",
+                    "question_hi": "Aur price ke baare mein... kitna expect kar rahe hain aap?",
                 })
 
         elif self.step == RealEstateStep.RESIDENTIAL_LEASE:
@@ -413,14 +413,14 @@ class RealEstateState:
                         "id": "location",
                         "label": "Location or sector",
                         "question_en": "Which area or sector is the property located in?",
-                        "question_hi": "Ye property kis area ya sector mein hai Sir?",
+                        "question_hi": "Ye property kis area ya sector mein hai?",
                     })
                 if not self.project_or_society:
                     missing.append({
                         "id": "society_sector",
                         "label": "Society or project name",
                         "question_en": "And which society or project name is it?",
-                        "question_hi": "Aur society ya project ka naam kya hai Sir?",
+                        "question_hi": "Aur society ya project ka naam kya hai?",
                     })
             if not (self.unit_number and self.floor_number):
                 missing.append(self._unit_floor_slot())
@@ -436,14 +436,14 @@ class RealEstateState:
                     "id": "approx_area",
                     "label": "Approximate area in square feet",
                     "question_en": "And roughly how much super area would that be, in square feet?",
-                    "question_hi": "Aur lagbhag kitna area hoga Sir... square feet mein?",
+                    "question_hi": "Aur lagbhag kitna area hoga... square feet mein?",
                 })
             if not self.furnishing_status:
                 missing.append({
                     "id": "furnishing",
                     "label": "Unfurnished, semi-furnished, or fully furnished",
                     "question_en": "And what about the furnishing... is it semi-furnished, or fully furnished?",
-                    "question_hi": "Waise furnishing kaisi hai Sir... semi-furnished hai, ya fully furnished?",
+                    "question_hi": "Waise furnishing kaisi hai... semi-furnished hai, ya fully furnished?",
                 })
             if not self.expected_monthly_rent:
                 missing.append({
@@ -457,7 +457,7 @@ class RealEstateState:
                     "id": "immediate_occupancy",
                     "label": "Available for immediate occupancy",
                     "question_en": "And is it available right away, or is there a notice period?",
-                    "question_hi": "Aur property turant available hai Sir, ya koi notice period rahega?",
+                    "question_hi": "Aur property turant available hai, ya koi notice period rahega?",
                 })
 
         elif self.step == RealEstateStep.COMMERCIAL_SALE:
@@ -468,14 +468,14 @@ class RealEstateState:
                         "id": "location",
                         "label": "Location or sector",
                         "question_en": "Which area or sector is the property located in?",
-                        "question_hi": "Ye property kis area ya sector mein hai Sir?",
+                        "question_hi": "Ye property kis area ya sector mein hai?",
                     })
                 if not self.project_or_society:
                     missing.append({
                         "id": "project_sector",
                         "label": "Project or building name",
                         "question_en": "And which commercial project or building name is it in?",
-                        "question_hi": "Aur kaun se project ya building mein hai Sir?",
+                        "question_hi": "Aur kaun se project ya building mein hai?",
                     })
             # Asked right after the category, BEFORE unit/floor (never skipped, never assumed)
             if not self.commercial_type:
@@ -483,7 +483,7 @@ class RealEstateState:
                     "id": "commercial_type",
                     "label": "Office space, retail shop, or another commercial unit",
                     "question_en": "Is it an office space, retail shop, or another commercial unit?",
-                    "question_hi": "Ye office space hai Sir, retail shop, ya koi aur commercial unit?",
+                    "question_hi": "Ye office space hai, retail shop, ya koi aur commercial unit?",
                 })
             if not (self.unit_number and self.floor_number):
                 missing.append(self._unit_floor_slot())
@@ -492,7 +492,7 @@ class RealEstateState:
                     "id": "leased_status",
                     "label": "Already leased out or vacant",
                     "question_en": "And is the property currently leased out, or is it vacant?",
-                    "question_hi": "Aur abhi property rented out hai Sir, ya vacant hai?",
+                    "question_hi": "Aur abhi property rented out hai, ya vacant hai?",
                 })
             elif self.is_currently_leased is True and not self.current_rent_received:
                 missing.append({
@@ -506,21 +506,21 @@ class RealEstateState:
                     "id": "approx_area",
                     "label": "Approximate area in square feet",
                     "question_en": "And roughly how much super area would that be, in square feet?",
-                    "question_hi": "Aur lagbhag kitna area hoga Sir... square feet mein?",
+                    "question_hi": "Aur lagbhag kitna area hoga... square feet mein?",
                 })
             if not self.furnishing_status:
                 missing.append({
                     "id": "furnishing",
                     "label": "Unfurnished, semi-furnished, or fully furnished",
                     "question_en": "Is the property bare-shell, semi-fitted, or fully furnished?",
-                    "question_hi": "Ye bare-shell hai Sir, semi-fitted, ya fully furnished?",
+                    "question_hi": "Ye bare-shell hai, semi-fitted, ya fully furnished?",
                 })
             if not self.expected_sale_price:
                 missing.append({
                     "id": "sale_price",
                     "label": "Expected sale price",
                     "question_en": "Right, and what price are you expecting for this commercial unit?",
-                    "question_hi": "Aur price ke baare mein Sir... kitna expect kar rahe hain aap?",
+                    "question_hi": "Aur price ke baare mein... kitna expect kar rahe hain aap?",
                 })
 
         elif self.step == RealEstateStep.COMMERCIAL_LEASE:
@@ -531,14 +531,14 @@ class RealEstateState:
                         "id": "location",
                         "label": "Location or sector",
                         "question_en": "Which area or sector is the property located in?",
-                        "question_hi": "Ye property kis area ya sector mein hai Sir?",
+                        "question_hi": "Ye property kis area ya sector mein hai?",
                     })
                 if not self.project_or_society:
                     missing.append({
                         "id": "project_sector",
                         "label": "Project or building name",
                         "question_en": "And which commercial project or building name is it in?",
-                        "question_hi": "Aur kaun se project ya building mein hai Sir?",
+                        "question_hi": "Aur kaun se project ya building mein hai?",
                     })
             # Asked right after the category, BEFORE unit/floor (never skipped, never assumed)
             if not self.commercial_type:
@@ -546,7 +546,7 @@ class RealEstateState:
                     "id": "commercial_type",
                     "label": "Office space, retail shop, or another commercial unit",
                     "question_en": "Is it an office space, retail shop, or another commercial unit?",
-                    "question_hi": "Ye office space hai Sir, retail shop, ya koi aur commercial unit?",
+                    "question_hi": "Ye office space hai, retail shop, ya koi aur commercial unit?",
                 })
             if not (self.unit_number and self.floor_number):
                 missing.append(self._unit_floor_slot())
@@ -555,14 +555,14 @@ class RealEstateState:
                     "id": "approx_area",
                     "label": "Approximate area in square feet",
                     "question_en": "And roughly how much super area would that be, in square feet?",
-                    "question_hi": "Aur lagbhag kitna area hoga Sir... square feet mein?",
+                    "question_hi": "Aur lagbhag kitna area hoga... square feet mein?",
                 })
             if not self.furnishing_status:
                 missing.append({
                     "id": "furnishing",
                     "label": "Unfurnished, semi-furnished, or fully furnished",
                     "question_en": "Is the property bare-shell, semi-fitted, or fully furnished?",
-                    "question_hi": "Ye bare-shell hai Sir, semi-fitted, ya fully furnished?",
+                    "question_hi": "Ye bare-shell hai, semi-fitted, ya fully furnished?",
                 })
             if not self.expected_monthly_rent:
                 missing.append({
@@ -576,7 +576,7 @@ class RealEstateState:
                     "id": "immediate_occupancy",
                     "label": "Available for immediate occupancy",
                     "question_en": "And is it available for immediate occupancy, or is there a notice period?",
-                    "question_hi": "Aur ye turant available hai Sir, ya koi notice period rahega?",
+                    "question_hi": "Aur ye turant available hai, ya koi notice period rahega?",
                 })
 
         return [

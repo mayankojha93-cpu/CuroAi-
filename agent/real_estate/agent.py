@@ -310,25 +310,25 @@ def _intake_slot_nudge(en: bool, field_id: str, n: int) -> str:
     n = 2: concise reminder for that specific slot
     """
     if n <= 1:
-        return "Yes Sir, please go ahead?" if en else "Ji Sir, batayein?"
+        return "Yes, please go ahead?" if en else "Ji, batayein?"
 
     short_reminders = {
-        ("bhk_config", True): "How many BHK would that be, Sir?",
-        ("bhk_config", False): "Kitne BHK hai Sir?",
-        ("approx_area", True): "Roughly how much square feet area, Sir?",
-        ("approx_area", False): "Lagbhag kitna area hoga Sir, square feet mein?",
-        ("unit_floor", True): "Which floor and unit number is it, Sir?",
-        ("unit_floor", False): "Floor aur unit number kya hai Sir?",
+        ("bhk_config", True): "How many BHK would that be?",
+        ("bhk_config", False): "Kitne BHK hai?",
+        ("approx_area", True): "Roughly how much square feet area?",
+        ("approx_area", False): "Lagbhag kitna area hoga, square feet mein?",
+        ("unit_floor", True): "Which floor and unit number is it?",
+        ("unit_floor", False): "Floor aur unit number kya hai?",
         ("furnishing", True): "Is it semi-furnished, fully furnished, or unfurnished?",
-        ("furnishing", False): "Semi-furnished hai Sir, fully furnished ya unfurnished?",
-        ("sale_price", True): "Roughly what price are you expecting, Sir?",
-        ("sale_price", False): "Lagbhag kitna expected price hai Sir?",
-        ("monthly_rent", True): "Roughly what monthly rent are you expecting, Sir?",
+        ("furnishing", False): "Semi-furnished hai, fully furnished ya unfurnished?",
+        ("sale_price", True): "Roughly what price are you expecting?",
+        ("sale_price", False): "Lagbhag kitna expected price hai?",
+        ("monthly_rent", True): "Roughly what monthly rent are you expecting?",
         ("monthly_rent", False): "Lagbhag kitna monthly rent expect kar rahe hain?",
         ("commercial_type", True): "Is it an office space, retail shop, or another commercial unit?",
-        ("commercial_type", False): "Office space hai Sir, retail shop, ya koi aur unit?",
+        ("commercial_type", False): "Office space hai, retail shop, ya koi aur unit?",
     }
-    return short_reminders.get((field_id, en)) or ("Could you share that detail, Sir?" if en else "Wo detail share kar sakte hain Sir?")
+    return short_reminders.get((field_id, en)) or ("Could you share that detail?" if en else "Wo detail share kar sakte hain?")
 
 
 # ── Scenario B helpers (deterministic, no LLM) ────────────────────────────────
@@ -1178,7 +1178,7 @@ class RealEstateTurnHandler:
                 missing_after = state.get_missing_fields()
                 if missing_after:
                     next_q = missing_after[0]["question_en"] if en else missing_after[0]["question_hi"]
-                    lead = "No problem Sir. " if en else "Koi baat nahi Sir. "
+                    lead = "No problem. " if en else "Koi baat nahi. "
                     return lead + next_q
                 else:
                     return await self._re_tools.finish_property_intake()
