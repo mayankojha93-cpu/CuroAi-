@@ -226,7 +226,12 @@ def _apply_disconnect_disposition(state: RealEstateState):
                 continue
             if turn.get("role") in ("assistant", "agent"):
                 t_low = t_text.lower()
-                if "samajh gayi sir, koi baat nahi" in t_low or "understood sir, no problem at all" in t_low:
+                if (
+                    "samajh gayi, koi baat nahi" in t_low
+                    or "samajh gayi, koi baat nahi" in t_low
+                    or "understood sir, no problem at all" in t_low
+                    or "understood, no problem at all" in t_low
+                ):
                     caller_refused = True
                     break
                 continue
@@ -898,12 +903,24 @@ async def _classify_disconnect_with_llm(state: RealEstateState) -> bool:
                     content = body["choices"][0]["message"]["content"]
                     parsed = _json.loads(content)
                     disp = str(parsed.get("disposition", "")).strip()
-                    if disp == "Engaged Intent Unclear" and not captured and not getattr(state, "valuation_requested", False):
-                        cust_text = " ".join(
-                            (t.get("text") or "").lower()
-                            for t in state.transcript
-                            if t.get("role") in ("customer", "user")
+                    cust_text = " ".join(
+                        (t.get("text") or "").lower()
+                        for t in state.transcript
+                        if t.get("role") in ("customer", "user")
+                    )
+                    if disp == "Hot Intent Confirmed" and not captured and not state.intent:
+                        _intent_kw = (
+                            "sell", "sale", "rent", "lease", "bech", "kiray", "bhada", "bhaada",
+                            "बेच", "किरा", "लीज", "रेंट",
                         )
+                        if explicit_refusal(cust_text) or _is_bare_refusal(cust_text) or _DIRECT_NOT_INTERESTED.search(cust_text):
+                            logger.info("🛡️ Overriding false Hot Intent Confirmed (caller refused) -> Not Interested")
+                            disp = "Not Interested"
+                            parsed["is_interested"] = False
+                        elif not state.is_interested and not any(kw in cust_text for kw in _intent_kw):
+                            logger.info("🛡️ Overriding false Hot Intent Confirmed (no sell/rent intent or captured slots) -> Abruptly Disconnected Call")
+                            disp = "Abruptly Disconnected Call"
+                    if disp == "Engaged Intent Unclear" and not captured and not getattr(state, "valuation_requested", False):
                         _engaged_kw = (
                             "price", "rate", "value", "valuation", "worth", "bhk", "sqft", "sq ft",
                             "gaj", "marla", "yard", "floor", "unit", "flat", "plot", "shop", "office",
