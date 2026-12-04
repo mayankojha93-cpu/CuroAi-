@@ -942,22 +942,18 @@ class RealEstateTools:
                 )
             return self._fast(q, f"Ask category and intent: '{q}'", ack=None)
 
-        # Location, category, and intent are all established -> Proceed to intake branch and ask unit/floor
-        cat = self.state.category
-        intn = self.state.intent
-        if cat == "residential" and intn == "sale":
-            next_step = RealEstateStep.RESIDENTIAL_SALE
-        elif cat == "residential" and intn == "lease":
-            next_step = RealEstateStep.RESIDENTIAL_LEASE
-        elif cat == "commercial" and intn == "sale":
-            next_step = RealEstateStep.COMMERCIAL_SALE
-        else:
-            next_step = RealEstateStep.COMMERCIAL_LEASE
-
-        await self._go(next_step)
-        missing = self.state.get_missing_fields()
-        first_q = missing[0]["question_en"] if self.state.reply_lang == "en" else missing[0]["question_hi"]
-        return self._fast(first_q, f"Setup complete. Ask for unit number and floor: '{first_q}'")
+        # Location, category, and intent are all established -> Ask permission to share details first
+        await self._go(RealEstateStep.ASK_SHARE_DETAILS)
+        share_q = (
+            "Great! Would you like to share a few details about your property right now, or would you prefer that we call you back at a convenient time?"
+            if self.state.reply_lang == "en"
+            else "Great! Kya aap abhi apni property ki kuch details share kar sakte hain, ya phir hum aapko kisi convenient time par callback karein?"
+        )
+        return self._fast(
+            share_q,
+            f"Category and intent confirmed ({self.state.category} {self.state.intent}). Smoothly ask: '{share_q}'",
+            ack=None,
+        )
 
     @function_tool
     async def set_new_property_location(

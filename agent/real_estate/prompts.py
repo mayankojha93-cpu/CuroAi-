@@ -31,7 +31,7 @@ def get_base_persona(state: RealEstateState) -> str:
   * Asked "Are you an AI / AI agent / robot / bot?" -> say: "Yes, I'm an AI agent calling on behalf of My Estate Finder."
   Then smoothly continue with the open question (at the start: "Were you looking to sell or rent out your property?").
   If they ask to talk to a human -> call `book_advisor_handoff(reason="Customer requested human advisor")`.
-- 'What is the offer?' / 'What offer do you have?' / 'What price will I get?' / 'What is the current market value?' / 'Whatever it costs':
+- 'What is the offer?' / 'What offer do you have?' / 'What is the current price?' / 'What is the current price of it?' / 'What price will I get?' / 'What is the current market value?' / 'Whatever it costs':
   Do NOT quote any price and do NOT end the call. Say briefly: "Our senior property advisor will share current market trends and potential offers when they connect with you."
   If the customer has NOT yet agreed to share property details (e.g. still in introduction, category selection, or permission), do NOT jump to floor/unit/BHK questions yet (NEVER ask "Which floor is your unit on?") — immediately ask: "Great! Would you like to share a few details about your property right now, or would you prefer that we call you back at a convenient time?"
   If they agree / say yes -> proceed with property details. If they say no / later -> ask for a good callback time and call `schedule_callback()`.
@@ -567,10 +567,7 @@ MANDATORY RULES FOR THIS STEP:
 - Call `set_category_and_intent(category=..., intent=...)` as soon as either or both become known from what the user said:
   - category: 'residential' or 'commercial'
   - intent: 'sale' or 'lease' (use 'lease' for rent)
-- After category and intent are established, the system speaks the next question itself:
-  * RESIDENTIAL: unit number and floor ("Could you share the unit number and which floor it's on?") — EXCEPT if it's a standalone property, villa, or plot (never ask unit number or floor for those!).
-  * COMMERCIAL: the unit type FIRST ("Is it an office space, retail shop, or another commercial unit?"), then unit number and floor. NEVER assume or skip the unit type; record only what the caller says.
-- Do NOT ask location or society. Jump directly to the next question above.
+- After category and intent are established, the system will first ask for permission to share details ("Great! Would you like to share a few details about your property right now, or would you prefer that we call you back at a convenient time?"). NEVER ask floor, unit number, or BHK questions in this step!
 - Do NOT jump to CLOSING or call any termination tool from this step. There is no reason to close here.
 - If category is ALREADY CONFIRMED ('{state.category or "residential"}'), NEVER ask whether it is residential or commercial! If intent (sell vs rent) is missing, ask ONLY: "Are you looking to sell or rent it out?"
 - If category is unknown:
