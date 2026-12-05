@@ -331,6 +331,52 @@ export async function fetchSettings(settingsToken: string): Promise<{ tts_provid
   return res.json();
 }
 
+export interface SettingsUsageStats {
+  granularity: 'day' | 'month' | 'campaign';
+  month: string | null;
+  campaign_id: string | null;
+  available_months: string[];
+  available_campaigns: Array<{ id: string; name: string }>;
+  summary: {
+    total_connected_calls: number;
+    total_attempts: number;
+    total_seconds_spoken: number;
+    total_minutes_spoken: number;
+  };
+  breakdown: Array<{
+    period: string;
+    connected_calls: number;
+    total_attempts: number;
+    seconds_spoken: number;
+    minutes_spoken: number;
+  }>;
+}
+
+export async function fetchSettingsUsageStats(
+  settingsToken: string,
+  granularity: 'day' | 'month' | 'campaign' = 'month',
+  month?: string,
+  campaignId?: string
+): Promise<SettingsUsageStats> {
+  const params = new URLSearchParams({ granularity });
+  if (granularity === 'day' && month) {
+    params.set('month', month);
+  }
+  if (campaignId) {
+    params.set('campaignId', campaignId);
+  }
+  const res = await authFetch(`${API_BASE}/api/settings/usage-stats?${params.toString()}`, {
+    headers: { 'x-settings-token': settingsToken },
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    const error = new Error(err.error || 'Failed to load usage stats') as Error & { code?: string };
+    error.code = err.code || (res.status === 401 || res.status === 403 ? 'SETTINGS_LOCKED' : undefined);
+    throw error;
+  }
+  return res.json();
+}
+
 export async function updateSettings(
   payload: { tts_provider: string },
   settingsToken: string

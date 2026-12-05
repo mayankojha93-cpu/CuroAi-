@@ -109,3 +109,25 @@ settingsRouter.put(
     }
   }
 );
+
+settingsRouter.get(
+  '/api/settings/usage-stats',
+  requireSettingsUnlock,
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const rawGran = req.query.granularity;
+      const granularity = rawGran === 'day' ? 'day' : rawGran === 'campaign' ? 'campaign' : 'month';
+      const rawMonth = typeof req.query.month === 'string' ? req.query.month.trim() : undefined;
+      const month = rawMonth && /^\d{4}-\d{2}$/.test(rawMonth) ? rawMonth : undefined;
+      const rawCampaignId = typeof req.query.campaignId === 'string' ? req.query.campaignId.trim() : undefined;
+      const campaignId =
+        rawCampaignId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rawCampaignId)
+          ? rawCampaignId
+          : undefined;
+      const stats = await settingsService.getRealEstateUsageStats(granularity, month, campaignId);
+      res.json(stats);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
