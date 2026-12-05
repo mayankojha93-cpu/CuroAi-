@@ -3,39 +3,10 @@ import * as THREE from 'three';
 import { MOTION } from '../motion/config';
 
 /**
- * Procedural equirectangular continent mask (lat/lon in degrees).
- * Placeholder land-mask — can be swapped with an official equirectangular PNG land-mask texture in /public.
+ * Interactive 3D Three.js Voice AI Acoustic Sphere.
+ * Renders a particle sphere displaced by real-time multi-harmonic speech waves
+ * with concentric frequency rings and drag-to-rotate + hover amplitude boost.
  */
-function isLand(lat: number, lon: number): boolean {
-  // North America
-  if (lat > 15 && lat < 72 && lon > -168 && lon < -52) {
-    if (lat < 30 && lon > -98 && lon < -82) return false;
-    return true;
-  }
-  // South America
-  if (lat > -56 && lat < 13 && lon > -82 && lon < -34) {
-    if (lat < -20 && lon > -50) return false;
-    return true;
-  }
-  // Europe
-  if (lat > 36 && lat < 71 && lon > -10 && lon < 45) return true;
-  // Africa
-  if (lat > -35 && lat < 37 && lon > -18 && lon < 52) {
-    if (lat > 18 && lon < -8) return false;
-    return true;
-  }
-  // Asia + India
-  if (lat > 6 && lat < 76 && lon >= 45 && lon < 150) {
-    if (lat < 22 && lon > 108 && lon < 122) return false;
-    return true;
-  }
-  // Southeast Asia / Indonesia
-  if (lat > -10 && lat < 10 && lon > 95 && lon < 142) return Math.sin(lon * 0.4) > 0;
-  // Australia
-  if (lat > -44 && lat < -11 && lon > 113 && lon < 154) return true;
-  return false;
-}
-
 export const GlobeCanvas: React.FC = () => {
   const mountRef = useRef<HTMLDivElement>(null);
   const [fallback, setFallback] = useState(false);
@@ -62,114 +33,111 @@ export const GlobeCanvas: React.FC = () => {
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 100);
-    camera.position.z = 4.2;
+    camera.position.z = 4.3;
 
-    const globeGroup = new THREE.Group();
-    scene.add(globeGroup);
+    const voiceGroup = new THREE.Group();
+    scene.add(voiceGroup);
 
-    // Fibonacci sphere continent dots
-    const totalSamples = 6200;
-    const landPositions: number[] = [];
-    const radius = 1.45;
+    // Fibonacci sphere particle core with harmonic voice displacement
+    const count = 4600;
+    const baseDirs = new Float32Array(count * 3);
+    const positions = new Float32Array(count * 3);
+    const colors = new Float32Array(count * 3);
+    const radius = 1.38;
     const goldenAngle = Math.PI * (3 - Math.sqrt(5));
 
-    for (let i = 0; i < totalSamples; i++) {
-      const y = 1 - (i / (totalSamples - 1)) * 2;
+    const cWhite = new THREE.Color(0xf0eef5);
+    const cPink = new THREE.Color(0xe10072);
+    const cCyan = new THREE.Color(0x00c2f0);
+
+    for (let i = 0; i < count; i++) {
+      const y = 1 - (i / (count - 1)) * 2;
       const r = Math.sqrt(1 - y * y);
       const theta = goldenAngle * i;
       const x = Math.cos(theta) * r;
       const z = Math.sin(theta) * r;
 
-      const lat = Math.asin(y) * (180 / Math.PI);
-      const lon = Math.atan2(z, x) * (180 / Math.PI);
+      baseDirs[i * 3] = x;
+      baseDirs[i * 3 + 1] = y;
+      baseDirs[i * 3 + 2] = z;
 
-      if (isLand(lat, lon)) {
-        landPositions.push(x * radius, y * radius, z * radius);
-      }
+      positions[i * 3] = x * radius;
+      positions[i * 3 + 1] = y * radius;
+      positions[i * 3 + 2] = z * radius;
+
+      const mix = (y + 1) * 0.5;
+      const col = mix > 0.72 ? cPink : mix < 0.22 ? cCyan : cWhite;
+      colors[i * 3] = col.r;
+      colors[i * 3 + 1] = col.g;
+      colors[i * 3 + 2] = col.b;
     }
 
     const pointsGeo = new THREE.BufferGeometry();
-    pointsGeo.setAttribute('position', new THREE.Float32BufferAttribute(landPositions, 3));
+    pointsGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    pointsGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
     const pointsMat = new THREE.PointsMaterial({
-      color: 0xf0eef5,
-      size: 0.022,
+      size: 0.023,
+      vertexColors: true,
       transparent: true,
-      opacity: 0.78,
+      opacity: 0.85,
     });
-    const points = new THREE.Points(pointsGeo, pointsMat);
-    globeGroup.add(points);
+    const voiceCore = new THREE.Points(pointsGeo, pointsMat);
+    voiceGroup.add(voiceCore);
 
-    // Faint fresnel-like rim ring
-    const ringGeo = new THREE.RingGeometry(radius * 1.03, radius * 1.045, 96);
-    const ringMat = new THREE.MeshBasicMaterial({
-      color: 0xe10072,
-      transparent: true,
-      opacity: 0.28,
-      side: THREE.DoubleSide,
-    });
-    const ring = new THREE.Mesh(ringGeo, ringMat);
-    scene.add(ring);
-
-    // Sparse star dust
-    const starPositions: number[] = [];
-    for (let i = 0; i < 240; i++) {
-      starPositions.push(
-        (Math.random() - 0.5) * 10,
-        (Math.random() - 0.5) * 6,
-        (Math.random() - 0.5) * 6 - 1.5
-      );
-    }
-    const starGeo = new THREE.BufferGeometry();
-    starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starPositions, 3));
-    const starMat = new THREE.PointsMaterial({
-      color: 0x8a8a8a,
-      size: 0.018,
-      transparent: true,
-      opacity: 0.45,
-    });
-    scene.add(new THREE.Points(starGeo, starMat));
-
-    // Animated connection arcs to Gurugram HQ (28.4595° N, 77.0266° E)
-    const latLonToVec3 = (lat: number, lon: number, rad: number) => {
-      const phi = (90 - lat) * (Math.PI / 180);
-      const theta = (lon + 180) * (Math.PI / 180);
-      return new THREE.Vector3(
-        -rad * Math.sin(phi) * Math.cos(theta),
-        rad * Math.cos(phi),
-        rad * Math.sin(phi) * Math.sin(theta)
-      );
-    };
-
-    const hq = latLonToVec3(28.45, 77.02, radius);
-    const hubs = [
-      [19.07, 72.87], // Mumbai
-      [51.5, -0.12], // London
-      [25.2, 55.27], // Dubai
-      [1.35, 103.8], // Singapore
+    // 3 Concentric Acoustic Frequency Rings
+    const ringConfigs = [
+      { r: radius * 1.16, color: 0xe10072, opacity: 0.42, rx: 1.15, ry: 0.35 },
+      { r: radius * 1.28, color: 0x00c2f0, opacity: 0.24, rx: -0.9, ry: 0.65 },
+      { r: radius * 1.4, color: 0xf0eef5, opacity: 0.16, rx: 0.45, ry: -0.95 },
     ];
 
-    hubs.forEach(([lat, lon]) => {
-      const start = latLonToVec3(lat, lon, radius);
-      const mid = start.clone().add(hq).multiplyScalar(0.5).normalize().multiplyScalar(radius * 1.28);
-      const curve = new THREE.QuadraticBezierCurve3(start, mid, hq);
-      const arcGeo = new THREE.BufferGeometry().setFromPoints(curve.getPoints(36));
-      const arcMat = new THREE.LineBasicMaterial({
-        color: 0xe10072,
+    const rings: THREE.Line[] = [];
+    ringConfigs.forEach((cfg) => {
+      const segs = 128;
+      const ringPts: THREE.Vector3[] = [];
+      for (let s = 0; s <= segs; s++) {
+        const a = (s / segs) * Math.PI * 2;
+        ringPts.push(new THREE.Vector3(Math.cos(a) * cfg.r, Math.sin(a) * cfg.r, 0));
+      }
+      const rGeo = new THREE.BufferGeometry().setFromPoints(ringPts);
+      const rMat = new THREE.LineBasicMaterial({
+        color: cfg.color,
         transparent: true,
-        opacity: 0.55,
+        opacity: cfg.opacity,
       });
-      globeGroup.add(new THREE.Line(arcGeo, arcMat));
+      const ring = new THREE.Line(rGeo, rMat);
+      ring.rotation.x = cfg.rx;
+      ring.rotation.y = cfg.ry;
+      voiceGroup.add(ring);
+      rings.push(ring);
     });
 
-    // Initial orientation toward India
-    globeGroup.rotation.y = -2.2;
-    globeGroup.rotation.x = 0.25;
+    // Sparse ambient dust
+    const dustPositions: number[] = [];
+    for (let i = 0; i < 200; i++) {
+      dustPositions.push(
+        (Math.random() - 0.5) * 9,
+        (Math.random() - 0.5) * 6,
+        (Math.random() - 0.5) * 5 - 1.5
+      );
+    }
+    const dustGeo = new THREE.BufferGeometry();
+    dustGeo.setAttribute('position', new THREE.Float32BufferAttribute(dustPositions, 3));
+    scene.add(
+      new THREE.Points(
+        dustGeo,
+        new THREE.PointsMaterial({ color: 0x8a8a8a, size: 0.016, transparent: true, opacity: 0.4 })
+      )
+    );
 
     let dragging = false;
+    let hovering = false;
     let prevX = 0;
     let prevY = 0;
     let velX = 0;
     let velY = 0;
+    let boost = 1;
 
     const onPointerDown = (e: PointerEvent) => {
       dragging = true;
@@ -183,8 +151,8 @@ export const GlobeCanvas: React.FC = () => {
       const dy = e.clientY - prevY;
       velX = dx * 0.005;
       velY = dy * 0.004;
-      globeGroup.rotation.y += velX;
-      globeGroup.rotation.x = Math.max(-0.8, Math.min(0.8, globeGroup.rotation.x + velY));
+      voiceGroup.rotation.y += velX;
+      voiceGroup.rotation.x = Math.max(-0.85, Math.min(0.85, voiceGroup.rotation.x + velY));
       prevX = e.clientX;
       prevY = e.clientY;
     };
@@ -193,9 +161,19 @@ export const GlobeCanvas: React.FC = () => {
       dragging = false;
     };
 
+    const onEnter = () => {
+      hovering = true;
+    };
+
+    const onLeave = () => {
+      hovering = false;
+    };
+
     const dom = renderer.domElement;
     dom.style.cursor = 'grab';
     dom.addEventListener('pointerdown', onPointerDown);
+    dom.addEventListener('pointerenter', onEnter);
+    dom.addEventListener('pointerleave', onLeave);
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
 
@@ -210,13 +188,45 @@ export const GlobeCanvas: React.FC = () => {
     window.addEventListener('resize', onResize);
 
     let raf = 0;
+    let t = 0;
     const animate = () => {
+      if (!reduced) {
+        t += 0.028;
+        const targetBoost = hovering || dragging ? 1.85 : 1.0;
+        boost += (targetBoost - boost) * 0.08;
+
+        const posAttr = pointsGeo.getAttribute('position') as THREE.BufferAttribute;
+        const arr = posAttr.array as Float32Array;
+        for (let i = 0; i < count; i++) {
+          const bx = baseDirs[i * 3];
+          const by = baseDirs[i * 3 + 1];
+          const bz = baseDirs[i * 3 + 2];
+
+          const wave =
+            Math.sin(by * 6.0 + t * 2.1) * Math.cos(bx * 5.0 - t * 1.4) * 0.075 * boost +
+            Math.sin(bz * 8.0 - t * 2.8) * 0.035 * boost;
+          const r = radius + wave;
+
+          arr[i * 3] = bx * r;
+          arr[i * 3 + 1] = by * r;
+          arr[i * 3 + 2] = bz * r;
+        }
+        posAttr.needsUpdate = true;
+
+        rings.forEach((ring, idx) => {
+          ring.rotation.z += 0.0025 * (idx % 2 === 0 ? 1 : -1) * boost;
+          const s = 1 + Math.sin(t * 1.6 + idx) * 0.03 * boost;
+          ring.scale.set(s, s, s);
+        });
+      }
+
       if (!dragging) {
         velX *= 1 - MOTION.globeReturnLerp;
         velY *= 1 - MOTION.globeReturnLerp;
-        globeGroup.rotation.y += (reduced ? 0 : MOTION.globeAutoRotateSpeed) + velX;
-        globeGroup.rotation.x += velY;
+        voiceGroup.rotation.y += (reduced ? 0 : MOTION.globeAutoRotateSpeed * 1.4) + velX;
+        voiceGroup.rotation.x += velY;
       }
+
       renderer.render(scene, camera);
       if (!reduced) {
         raf = requestAnimationFrame(animate);
@@ -227,6 +237,8 @@ export const GlobeCanvas: React.FC = () => {
     return () => {
       cancelAnimationFrame(raf);
       dom.removeEventListener('pointerdown', onPointerDown);
+      dom.removeEventListener('pointerenter', onEnter);
+      dom.removeEventListener('pointerleave', onLeave);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
       window.removeEventListener('resize', onResize);
@@ -237,10 +249,11 @@ export const GlobeCanvas: React.FC = () => {
 
   if (fallback) {
     return (
-      <div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-40">
+      <div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-45">
         <svg viewBox="0 0 320 320" className="w-[380px] h-[380px]">
-          <circle cx="160" cy="160" r="130" fill="none" stroke="#E10072" strokeOpacity="0.4" strokeDasharray="3 6" />
-          <circle cx="160" cy="160" r="105" fill="none" stroke="#F0EEF5" strokeOpacity="0.25" strokeDasharray="2 7" />
+          <circle cx="160" cy="160" r="135" fill="none" stroke="#E10072" strokeOpacity="0.45" strokeDasharray="3 6" />
+          <circle cx="160" cy="160" r="105" fill="none" stroke="#00C2F0" strokeOpacity="0.3" strokeDasharray="2 6" />
+          <circle cx="160" cy="160" r="75" fill="none" stroke="#F0EEF5" strokeOpacity="0.25" />
         </svg>
       </div>
     );

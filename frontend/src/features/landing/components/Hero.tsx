@@ -51,7 +51,7 @@ export const Hero: React.FC<HeroProps> = ({ ready, scrollY, onScrollDown }) => {
           scroll &darr;
         </button>
         <span className="text-[10px] uppercase tracking-[0.2em] text-[#8A8A8A] hidden sm:inline">
-          [ DRAG GLOBE TO EXPLORE ]
+          [ DRAG VOICE SPHERE TO INTERACT ]
         </span>
       </div>
     </section>
