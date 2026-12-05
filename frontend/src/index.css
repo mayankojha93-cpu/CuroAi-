@@ -55,7 +55,7 @@
   --radius-xl: 20px;
 }
 
-* {
+body:not(.is-landing) * {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
