@@ -8,14 +8,18 @@ import {
   Lock,
   KeyRound,
   Eye,
-  EyeOff
+  EyeOff,
+  Clock,
+  Calendar
 } from 'lucide-react';
 import type { SystemHealth, AuthUser } from '../../types';
 import {
   changeSettingsPassword,
   fetchSettings,
+  fetchSettingsUsageStats,
   updateSettings,
   verifySettingsPassword,
+  type SettingsUsageStats,
 } from '../../services/api.service';
 
 interface SettingsViewProps {
@@ -43,6 +47,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ health, user }) => {
   const [pwError, setPwError] = useState<string | null>(null);
   const [isUpdatingPw, setIsUpdatingPw] = useState<boolean>(false);
 
+  const [usageGranularity, setUsageGranularity] = useState<'month' | 'day' | 'campaign'>('month');
+  const [usageMonth, setUsageMonth] = useState<string>('');
+  const [usageCampaignId, setUsageCampaignId] = useState<string>('');
+  const [usageStats, setUsageStats] = useState<SettingsUsageStats | null>(null);
+  const [loadingUsage, setLoadingUsage] = useState<boolean>(false);
+
   useEffect(() => {
     if (!settingsToken) return;
     let active = true;
@@ -61,6 +71,28 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ health, user }) => {
       active = false;
     };
   }, [settingsToken]);
+
+  useEffect(() => {
+    if (!settingsToken) return;
+    let active = true;
+    setLoadingUsage(true);
+    fetchSettingsUsageStats(settingsToken, usageGranularity, usageMonth || undefined, usageCampaignId || undefined)
+      .then((res) => {
+        if (!active) return;
+        setUsageStats(res);
+      })
+      .catch((err: any) => {
+        if (active && err?.code === 'SETTINGS_LOCKED') {
+          setSettingsToken(null);
+        }
+      })
+      .finally(() => {
+        if (active) setLoadingUsage(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [settingsToken, usageGranularity, usageMonth, usageCampaignId]);
 
   const handleUnlock = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -294,6 +326,226 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ health, user }) => {
         >
           <Lock size={14} /> Lock Settings
         </button>
+      </div>
+
+      {/* Call Usage & Talk Time Across Attempts */}
+      <div style={{
+        background: '#0E121B',
+        border: '1px solid rgba(255, 255, 255, 0.08)',
+        borderRadius: 14,
+        padding: '22px 24px',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 18,
+      }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+          <div>
+            <h2 style={{ fontSize: '1.05rem', fontWeight: 700, color: '#FFFFFF', margin: 0 }}>
+              EstateFinder Call Usage (Across All Attempts)
+            </h2>
+            <p style={{ fontSize: '0.8rem', color: '#94A3B8', marginTop: 4, marginBottom: 0 }}>
+              Total connected calls and minutes spoken across 1st, 2nd, and retry attempts
+            </p>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            {(usageStats?.available_campaigns?.length || 0) > 0 && (
+              <select
+                value={usageCampaignId}
+                onChange={(e) => {
+                  setUsageCampaignId(e.target.value);
+                  setUsageMonth('');
+                }}
+                style={{
+                  background: '#080A10',
+                  border: '1px solid rgba(255, 255, 255, 0.14)',
+                  color: '#FFFFFF',
+                  borderRadius: 8,
+                  padding: '6px 10px',
+                  fontSize: '0.82rem',
+                  fontWeight: 600,
+                  outline: 'none',
+                  cursor: 'pointer',
+                  maxWidth: 240,
+                }}
+              >
+                <option value="">All Campaigns</option>
+                {(usageStats?.available_campaigns || []).map((cam) => (
+                  <option key={cam.id} value={cam.id}>{cam.name}</option>
+                ))}
+              </select>
+            )}
+            {usageGranularity === 'day' && (usageStats?.available_months?.length || 0) > 0 && (
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <Calendar size={14} color="#94A3B8" />
+                <select
+                  value={usageMonth}
+                  onChange={(e) => setUsageMonth(e.target.value)}
+                  style={{
+                    background: '#080A10',
+                    border: '1px solid rgba(255, 255, 255, 0.14)',
+                    color: '#FFFFFF',
+                    borderRadius: 8,
+                    padding: '6px 10px',
+                    fontSize: '0.82rem',
+                    fontWeight: 600,
+                    outline: 'none',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <option value="">All Recent Days</option>
+                  {(usageStats?.available_months || []).map((ym) => (
+                    <option key={ym} value={ym}>{ym}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+            <div style={{
+              display: 'inline-flex',
+              background: '#080A10',
+              border: '1px solid rgba(255, 255, 255, 0.1)',
+              borderRadius: 9,
+              padding: 3,
+              gap: 4,
+            }}>
+              {(['month', 'day', 'campaign'] as const).map((g) => (
+                <button
+                  key={g}
+                  type="button"
+                  onClick={() => setUsageGranularity(g)}
+                  style={{
+                    padding: '5px 12px',
+                    borderRadius: 7,
+                    border: 'none',
+                    background: usageGranularity === g ? '#2563EB' : 'transparent',
+                    color: usageGranularity === g ? '#FFFFFF' : '#94A3B8',
+                    fontSize: '0.8rem',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {g === 'month' ? 'Month-wise' : g === 'day' ? 'Day-wise' : 'Campaign-wise'}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* 2 Summary KPI Cards */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14 }}>
+          <div style={{
+            background: '#080A10',
+            border: '1px solid rgba(56, 189, 248, 0.22)',
+            borderRadius: 12,
+            padding: '16px 18px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 14,
+          }}>
+            <div style={{
+              width: 40,
+              height: 40,
+              borderRadius: 10,
+              background: 'rgba(56, 189, 248, 0.15)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: '#38BDF8',
+              flexShrink: 0,
+            }}>
+              <PhoneCall size={18} />
+            </div>
+            <div>
+              <div style={{ fontSize: '0.78rem', color: '#94A3B8' }}>Total Connected Calls (Across Attempts)</div>
+              <div style={{ fontSize: '1.45rem', fontWeight: 700, color: '#FFFFFF', marginTop: 2 }}>
+                {(usageStats?.summary.total_connected_calls ?? 0).toLocaleString()}
+              </div>
+              <div style={{ fontSize: '0.72rem', color: '#64748B', marginTop: 2 }}>
+                out of {(usageStats?.summary.total_attempts ?? 0).toLocaleString()} total call attempts
+              </div>
+            </div>
+          </div>
+
+          <div style={{
+            background: '#080A10',
+            border: '1px solid rgba(168, 85, 247, 0.22)',
+            borderRadius: 12,
+            padding: '16px 18px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 14,
+          }}>
+            <div style={{
+              width: 40,
+              height: 40,
+              borderRadius: 10,
+              background: 'rgba(168, 85, 247, 0.15)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: '#A855F7',
+              flexShrink: 0,
+            }}>
+              <Clock size={18} />
+            </div>
+            <div>
+              <div style={{ fontSize: '0.78rem', color: '#94A3B8' }}>Total Minutes Spoken (Across Attempts)</div>
+              <div style={{ fontSize: '1.45rem', fontWeight: 700, color: '#FFFFFF', marginTop: 2 }}>
+                {(usageStats?.summary.total_minutes_spoken ?? 0).toLocaleString()} min
+              </div>
+              <div style={{ fontSize: '0.72rem', color: '#64748B', marginTop: 2 }}>
+                {Math.floor((usageStats?.summary.total_seconds_spoken ?? 0) / 3600)}h{' '}
+                {Math.floor(((usageStats?.summary.total_seconds_spoken ?? 0) % 3600) / 60)}m{' '}
+                ({(usageStats?.summary.total_seconds_spoken ?? 0).toLocaleString()}s)
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Month / Day / Campaign Breakup Table */}
+        <div style={{ maxHeight: 280, overflowY: 'auto', overflowX: 'auto', borderRadius: 8, border: '1px solid rgba(255,255,255,0.06)' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
+            <thead style={{ position: 'sticky', top: 0, background: '#0E121B', zIndex: 1 }}>
+              <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.08)', color: '#94A3B8', fontSize: '0.76rem' }}>
+                <th style={{ padding: '10px 12px' }}>
+                  {usageGranularity === 'month' ? 'Month' : usageGranularity === 'day' ? 'Date' : 'Campaign'}
+                </th>
+                <th style={{ padding: '10px 12px' }}>Connected Calls</th>
+                <th style={{ padding: '10px 12px' }}>Total Attempts</th>
+                <th style={{ padding: '10px 12px' }}>Minutes Spoken</th>
+              </tr>
+            </thead>
+            <tbody>
+              {loadingUsage && !usageStats ? (
+                <tr>
+                  <td colSpan={4} style={{ padding: '16px 12px', color: '#64748B', fontSize: '0.84rem' }}>
+                    Loading usage stats...
+                  </td>
+                </tr>
+              ) : (usageStats?.breakdown?.length || 0) === 0 ? (
+                <tr>
+                  <td colSpan={4} style={{ padding: '16px 12px', color: '#64748B', fontSize: '0.84rem' }}>
+                    No EstateFinder call data found for this period.
+                  </td>
+                </tr>
+              ) : (
+                usageStats!.breakdown.map((row) => (
+                  <tr key={row.period} style={{ borderBottom: '1px solid rgba(255,255,255,0.04)', fontSize: '0.84rem' }}>
+                    <td style={{ padding: '10px 12px', color: '#FFFFFF', fontWeight: 600 }}>{row.period}</td>
+                    <td style={{ padding: '10px 12px', color: '#38BDF8', fontWeight: 600 }}>
+                      {row.connected_calls.toLocaleString()}
+                    </td>
+                    <td style={{ padding: '10px 12px', color: '#CBD5E1' }}>
+                      {row.total_attempts.toLocaleString()}
+                    </td>
+                    <td style={{ padding: '10px 12px', color: '#C084FC', fontWeight: 600 }}>
+                      {row.minutes_spoken.toLocaleString()} min
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       {savedSuccess && (
