@@ -250,3 +250,25 @@ def test_backchannel_strategy():
         assert len(started) == 4
 
     asyncio.run(_run())
+
+
+def test_already_sold_closes_as_not_interested_without_whatsapp_offer():
+    import asyncio
+    from agent.real_estate import state as S, tools as T
+
+    async def _run():
+        st = S.RealEstateState()
+        st.initial_property_location = "M3M Merlin"
+        st.step = S.RealEstateStep.INTRODUCTION
+        st.last_user_text = "I've already sold this."
+        async def _noop(*args, **kwargs):
+            return None
+
+        tools = T.RealEstateTools(st, _noop, _noop)
+        res = await tools.mark_not_interested(caller_words="I've already sold this.")
+        assert st.final_disposition == "Not Interested"
+        assert st.step == S.RealEstateStep.CLOSING
+        assert st.whatsapp_offered is False
+        assert "WhatsApp" not in res
+
+    asyncio.run(_run())

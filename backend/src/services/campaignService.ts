@@ -87,6 +87,7 @@ export interface CampaignDbRow {
   schedule_start_time?: string;
   schedule_end_time?: string;
   operating_days?: string[];
+  paused_by_schedule?: boolean;
   max_concurrent_calls?: number;
   calls_per_minute?: number;
   retry_attempts?: number;
@@ -141,6 +142,70 @@ function resolveContactAddress(item: any): string {
     }
   }
   return '';
+}
+
+function parseTimeToMinutes(hhmm?: string | null, fallbackMinutes: number = 9 * 60): number {
+  const m = String(hhmm || '').trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return fallbackMinutes;
+  const h = Number(m[1]);
+  const min = Number(m[2]);
+  if (h < 0 || h > 23 || min < 0 || min > 59) return fallbackMinutes;
+  return h * 60 + min;
+}
+
+export function isWithinOperatingSchedule(
+  scheduleStart?: string | null,
+  scheduleEnd?: string | null,
+  operatingDays?: unknown,
+  now: Date = new Date()
+): boolean {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Kolkata',
+    weekday: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(now);
+
+  const weekday = parts.find((p) => p.type === 'weekday')?.value || '';
+  const hour = Number(parts.find((p) => p.type === 'hour')?.value || '0') % 24;
+  const minute = Number(parts.find((p) => p.type === 'minute')?.value || '0');
+  const curMins = hour * 60 + minute;
+
+  let days: string[] = [];
+  if (Array.isArray(operatingDays)) {
+    days = operatingDays.map((d) => String(d).trim().slice(0, 3).toLowerCase()).filter(Boolean);
+  } else if (typeof operatingDays === 'string' && operatingDays.trim()) {
+    try {
+      const parsed = JSON.parse(operatingDays);
+      if (Array.isArray(parsed)) {
+        days = parsed.map((d) => String(d).trim().slice(0, 3).toLowerCase()).filter(Boolean);
+      }
+    } catch {
+      days = [];
+    }
+  }
+  if (days.length > 0 && weekday && !days.includes(weekday.slice(0, 3).toLowerCase())) {
+    return false;
+  }
+
+  const startMins = parseTimeToMinutes(scheduleStart, 9 * 60);
+  const endMins = parseTimeToMinutes(scheduleEnd, 20 * 60);
+  if (startMins === endMins) return true;
+  if (startMins < endMins) {
+    return curMins >= startMins && curMins < endMins;
+  }
+  // Overnight window (e.g. 22:00 to 06:00)
+  return curMins >= startMins || curMins < endMins;
+}
+
+let scheduleColEnsured = false;
+async function ensureScheduleColumn(): Promise<void> {
+  if (scheduleColEnsured) return;
+  await pool.query(
+    `ALTER TABLE campaigns ADD COLUMN IF NOT EXISTS paused_by_schedule BOOLEAN NOT NULL DEFAULT FALSE`
+  );
+  scheduleColEnsured = true;
 }
 
 export class CampaignService {
@@ -265,8 +330,18 @@ export class CampaignService {
       alternate_phone?: string;
     })[];
   }): Promise<CampaignDbRow> {
-    const status = (data.status || 'RUNNING').toUpperCase();
+    await ensureScheduleColumn();
+    let status = (data.status || 'RUNNING').toUpperCase();
     const campaignPipeline = data.pipeline || 'airtel';
+    const scheduleStart = data.schedule_start_time || '09:00';
+    const scheduleEnd = data.schedule_end_time || '20:00';
+    const opDays = data.operating_days || ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    let pausedBySchedule = false;
+    if (status === 'RUNNING' && !isWithinOperatingSchedule(scheduleStart, scheduleEnd, opDays)) {
+      status = 'PAUSED';
+      pausedBySchedule = true;
+      logger.info({ name: data.name, scheduleStart, scheduleEnd, opDays }, 'Campaign created outside operating schedule -> starting PAUSED until schedule opens');
+    }
     
     // Deduplicate phone numbers and discard any < 10 digits
     const rawList = Array.isArray(data.contacts) ? data.contacts : [];
@@ -294,10 +369,10 @@ export class CampaignService {
       INSERT INTO campaigns (
         name, description, status, total_contacts, total_credits, remaining_calls,
         script, language, voice_pipeline, tts_provider, schedule_start_time, schedule_end_time,
-        operating_days, max_concurrent_calls, calls_per_minute, retry_attempts,
+        operating_days, paused_by_schedule, max_concurrent_calls, calls_per_minute, retry_attempts,
         retry_delay_minutes, max_call_duration_minutes, expected_dispositions, pipeline
       )
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
       RETURNING *
     `;
     const res = await pool.query(query, [
@@ -311,9 +386,10 @@ export class CampaignService {
       data.language || (campaignPipeline === 'real_estate' ? 'en-IN' : 'hi-IN'),
       data.voice_pipeline || (campaignPipeline === 'real_estate' ? 'Sarvam AI (Priya - hi/en)' : 'Sarvam AI (Priya - hi-IN)'),
       (data.tts_provider || (await settingsService.getTtsProvider())).toLowerCase(),
-      data.schedule_start_time || '09:00',
-      data.schedule_end_time || '20:00',
-      JSON.stringify(data.operating_days || ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']),
+      scheduleStart,
+      scheduleEnd,
+      JSON.stringify(opDays),
+      pausedBySchedule,
       maxConcurrent,
       callsPerMin,
       retryAttempts,
@@ -489,7 +565,8 @@ export class CampaignService {
   /**
    * Update campaign status between: RUNNING, PAUSED, COMPLETED, STOPPED
    */
-  async updateCampaignStatus(id: string, status: string): Promise<CampaignDbRow> {
+  async updateCampaignStatus(id: string, status: string, pausedBySchedule: boolean = false): Promise<CampaignDbRow> {
+    await ensureScheduleColumn();
     const normalized = status.toUpperCase();
     if (!['RUNNING', 'PAUSED', 'COMPLETED', 'STOPPED'].includes(normalized)) {
       throw new Error(`Invalid status: ${status}. Must be RUNNING, PAUSED, COMPLETED, or STOPPED.`);
@@ -497,15 +574,15 @@ export class CampaignService {
 
     const query = `
       UPDATE campaigns
-      SET status = $1, updated_at = NOW()
-      WHERE id = $2
+      SET status = $1, paused_by_schedule = $2, updated_at = NOW()
+      WHERE id = $3
       RETURNING *
     `;
-    const res = await pool.query(query, [normalized, id]);
+    const res = await pool.query(query, [normalized, normalized === 'PAUSED' ? pausedBySchedule : false, id]);
     if (res.rows.length === 0) {
       throw new Error(`Campaign not found with ID: ${id}`);
     }
-    logger.info({ campaignId: id, status: normalized }, 'Updated campaign status');
+    logger.info({ campaignId: id, status: normalized, pausedBySchedule: normalized === 'PAUSED' ? pausedBySchedule : false }, 'Updated campaign status');
     return res.rows[0];
   }
 
@@ -884,6 +961,20 @@ export class CampaignService {
       return { campaign: existingCamp, dispatchedCount: 0 };
     }
 
+    if (!isWithinOperatingSchedule(existingCamp.schedule_start_time, existingCamp.schedule_end_time, existingCamp.operating_days)) {
+      logger.info(
+        {
+          campaignId,
+          start: existingCamp.schedule_start_time,
+          end: existingCamp.schedule_end_time,
+          days: existingCamp.operating_days,
+        },
+        'Outside Schedule & Operating Hours -> pausing campaign until schedule window opens'
+      );
+      const pausedCamp = await this.updateCampaignStatus(campaignId, 'PAUSED', true);
+      return { campaign: pausedCamp, dispatchedCount: 0 };
+    }
+
     CampaignService.activeCampaignDispatches.add(campaignId);
     try {
       const campaign = await this.updateCampaignStatus(campaignId, 'RUNNING');
@@ -989,8 +1080,23 @@ export class CampaignService {
    */
   async processRunningCampaigns(): Promise<void> {
     try {
+      await ensureScheduleColumn();
+
+      // 1. Auto-resume campaigns that were paused solely due to Schedule & Operating Hours
+      const scheduledPausedRes = await pool.query(
+        `SELECT id, name, schedule_start_time, schedule_end_time, operating_days
+         FROM campaigns
+         WHERE status = 'PAUSED' AND COALESCE(paused_by_schedule, FALSE) = TRUE`
+      );
+      for (const pausedCamp of scheduledPausedRes.rows) {
+        if (isWithinOperatingSchedule(pausedCamp.schedule_start_time, pausedCamp.schedule_end_time, pausedCamp.operating_days)) {
+          logger.info({ campaignId: pausedCamp.id, name: pausedCamp.name }, '⏰ Operating schedule opened -> auto-resuming campaign');
+          await this.updateCampaignStatus(pausedCamp.id, 'RUNNING', false);
+        }
+      }
+
       const runningRes = await pool.query(
-        `SELECT id, name, pipeline, max_concurrent_calls
+        `SELECT id, name, pipeline, max_concurrent_calls, schedule_start_time, schedule_end_time, operating_days
          FROM campaigns
          WHERE status = 'RUNNING'`
       );
@@ -999,6 +1105,21 @@ export class CampaignService {
 
       for (const campaign of runningRes.rows) {
         const campaignId = campaign.id;
+
+        if (!isWithinOperatingSchedule(campaign.schedule_start_time, campaign.schedule_end_time, campaign.operating_days)) {
+          logger.info(
+            {
+              campaignId,
+              name: campaign.name,
+              start: campaign.schedule_start_time,
+              end: campaign.schedule_end_time,
+              days: campaign.operating_days,
+            },
+            '⏰ Outside operating schedule -> auto-pausing campaign'
+          );
+          await this.updateCampaignStatus(campaignId, 'PAUSED', true);
+          continue;
+        }
 
         // Check active calls currently in progress for this campaign
         const activeRes = await pool.query(
