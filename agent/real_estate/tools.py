@@ -154,6 +154,20 @@ _POSITIVE_OR_ANSWER_RE = re.compile(
     re.IGNORECASE,
 )
 
+_NO_PROPERTY_OR_SOLD_RE = re.compile(
+    r"\b("
+    r"already\s+(?:sold|rented(?:\s*out)?|rent\s*(?:par|pe)\s*(?:diya|di|de\s*diya|de\s*di|hai|hua|huya)|kiray[ae]\s*(?:par|pe)\s*(?:diya|di|de\s*diya|hai)|showed|given|let\s*out|disposed)"
+    r"|(?:i'?ve|we'?ve|i|we)\s+(?:already\s+)?sold\s+(?:it|this|that|the\s+(?:flat|house|property|unit|plot)|my\s+(?:flat|house|property|unit|plot))"
+    r"|(?:rent|kiray[ae])\s*(?:par|pe)\s*(?:diya|de\s*diya|de\s*di|chuka|chuki)(?:\s*hua)?"
+    r"|don'?t\s+have\s+(?:any\s+)?(?:other\s+)?property(?:\s+to\s+(?:sell|rent|lease))?"
+    r"|no\s+property(?:\s+to\s+(?:sell|rent|lease))?"
+    r"|(?:bech|de)\s*(?:diya|di|chuke|chuki|hain)|beche\s*(?:hue|huye)"
+    r"|bech\s*ke\s*(?:\d+\s*(?:saal|sal|mahine|months?|years?)\s*)?(?:ho\s*gaye|ho\s*gaya|gaye)|bik\s*gay[aei]"
+    r"|koi\s*(?:bhi\s*)?property\s*(?:nahi|nhi)"
+    r")\b",
+    re.I,
+)
+
 # 2. Explicit negative intent phrases (clearly refusing to sell / rent / talk).
 #    SOFT answers ("nothing", "no plans right now", "not right now", "kuch nahi", "abhi nahi") are deliberately NOT
 #    here: they mean "maybe later", the LLM offers one callback before anything ends the call (see prompts.py).
@@ -1498,6 +1512,10 @@ class RealEstateTools:
             re.search(r"\b(thanks?|thank\s*you|shukriya|dhanyawad|bye|goodbye|cut|rakho|kaat)\b", heard.lower())
         ) if heard else False
         _is_polite_closing_refusal = bool(heard and explicit_refusal(heard) and _has_closing_cue)
+        _is_no_property_or_sold = bool(
+            (heard and _NO_PROPERTY_OR_SOLD_RE.search(heard))
+            or (caller_words and _NO_PROPERTY_OR_SOLD_RE.search(caller_words))
+        )
         if self.state.is_interested or (self.state.intent in ("sale", "sell", "rent", "lease")):
             if not ((_EXPLICIT_REFUSAL_PHRASES.search(heard.lower()) if heard else False) or _is_polite_closing_refusal or grounded):
                 logger.warning(f"🛑 mark_not_interested rejected: caller already confirmed intent ({self.state.intent}), utterance '{heard}' is not an explicit refusal to sell/rent")
@@ -1522,6 +1540,7 @@ class RealEstateTools:
             self.state.step == RealEstateStep.INTRODUCTION
             and not getattr(self.state, "whatsapp_offered", False)
             and not _is_polite_closing_refusal
+            and not _is_no_property_or_sold
         ):
             self.state.whatsapp_offered = True
             self.state.is_interested = False
