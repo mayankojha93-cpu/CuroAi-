@@ -55,25 +55,27 @@
   --radius-xl: 20px;
 }
 
-body:not(.is-landing) * {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-}
+@layer base {
+  body:not(.is-landing) * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
 
-body {
-  font-family: var(--font-sans);
-  background-color: var(--bg-primary);
-  color: var(--text-primary);
-  min-height: 100vh;
-  line-height: 1.5;
-  -webkit-font-smoothing: antialiased;
-  background-image: 
-    radial-gradient(at 0% 0%, rgba(37, 99, 235, 0.06) 0px, transparent 45%),
-    radial-gradient(at 100% 0%, rgba(147, 51, 234, 0.04) 0px, transparent 40%),
-    radial-gradient(at 50% 100%, rgba(56, 189, 248, 0.03) 0px, transparent 50%),
-    linear-gradient(180deg, #07090E 0%, #05070B 100%);
-  background-attachment: fixed;
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--bg-primary);
+    color: var(--text-primary);
+    min-height: 100vh;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    background-image: 
+      radial-gradient(at 0% 0%, rgba(37, 99, 235, 0.06) 0px, transparent 45%),
+      radial-gradient(at 100% 0%, rgba(147, 51, 234, 0.04) 0px, transparent 40%),
+      radial-gradient(at 50% 100%, rgba(56, 189, 248, 0.03) 0px, transparent 50%),
+      linear-gradient(180deg, #07090E 0%, #05070B 100%);
+    background-attachment: fixed;
+  }
 }
 
 /* Custom Scrollbar */
@@ -121,25 +123,27 @@ body {
   animation: pulseGlow 2s infinite ease-in-out;
 }
 
-/* Headings */
-h1, h2, h3, h4, h5, h6 {
-  font-family: var(--font-display);
-  font-weight: 600;
-  letter-spacing: -0.02em;
-}
+@layer base {
+  /* Headings */
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-display);
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
 
-/* Buttons */
-button {
-  font-family: var(--font-sans);
-  cursor: pointer;
-  border: none;
-  outline: none;
-  transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
-}
+  /* Buttons */
+  button {
+    font-family: var(--font-sans);
+    cursor: pointer;
+    border: none;
+    outline: none;
+    transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+  }
 
-button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+  button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
 }
 
 /* Glass Card */
