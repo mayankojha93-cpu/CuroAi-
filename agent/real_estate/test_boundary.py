@@ -348,3 +348,35 @@ def test_bare_yes_at_intro_cannot_trigger_handoff_or_callback():
             assert st.step == S.RealEstateStep.INTRODUCTION
 
     asyncio.run(_run())
+
+
+def test_interrupted_dual_demand_hook_allows_retry():
+    import asyncio
+    from agent.real_estate import state as S, pipecat_adapter as PA
+
+    hook = (
+        "We at My Estate Finder currently have buyers and tenants looking for properties in M Three M Merlin. "
+        "Just wanted to check, would you be open to selling or renting out your flat if you received a good offer?"
+    )
+
+    async def _run():
+        st = S.RealEstateState()
+        st.step = S.RealEstateStep.INTRODUCTION
+        st.intro_completed = True
+
+        guard = PA.LLMOutputGuard(st, handler=None, log_dialogue=lambda *_: None)
+        tracker = PA.PlayoutTracker(st, context=None, log_dialogue=lambda *_: None)
+
+        queued = await guard._finalize(hook)
+        assert queued is not None
+        assert st.intro_question_spoken is True
+
+        tracker._spoken_chunks.append("We at My Estate Fin")
+        tracker._flush_spoken_turn(interrupted=True)
+        assert st.intro_question_spoken is False
+
+        retried = await guard._finalize(hook)
+        assert retried is not None
+        assert st.intro_question_spoken is True
+
+    asyncio.run(_run())
