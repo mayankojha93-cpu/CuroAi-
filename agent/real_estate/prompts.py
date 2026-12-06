@@ -417,6 +417,7 @@ MANDATORY INSTRUCTIONS:
 - If the caller asks a clarifying/general question (e.g. "Um, on what?", "What are you talking about?", "About what?"):
   DO NOT call any tool! Answer briefly in 1 short sentence using the known context ({f'your property in {loc}' if loc else 'whether you have a property to sell or rent'}), and then return to asking: "{remaining_intro if is_interrupted else next_question}"
 {ack_instruction}
+- If the customer only gives a bare greeting/acknowledgement ("Yes", "Hello", "Haan", "Speaking", "Go ahead") before the Dual-Demand Hook is finished: NEVER call `customer_interested()`, `book_advisor_handoff()`, or `schedule_callback()` — complete the remaining introduction and Dual-Demand Hook first.
 - If the customer positively indicates interest, OR positively mentions wanting/considering to sell, rent, or lease out (e.g. "I am looking to lease out", "Looking to lease", "Lease out", "Rent out", "Rent par dena hai", "Kiraye pe dena hai", "I want to sell", "Sell", "Thinking about it", "Considering it", "Plan hai", "Maybe"):
   YOU MUST EXECUTE `customer_interested()`.
   - For leasing or renting, pass intent='lease': `customer_interested(intent='lease')`.

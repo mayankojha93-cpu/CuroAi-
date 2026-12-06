@@ -314,3 +314,37 @@ def test_already_leased_or_rented_out_closes_and_blocks_interest():
             assert "Do NOT say anything else" in res
 
     asyncio.run(_run())
+
+
+def test_bare_yes_at_intro_cannot_trigger_handoff_or_callback():
+    import asyncio
+    from agent.real_estate import state as S, tools as T
+
+    async def _run():
+        async def _noop(*args, **kwargs):
+            return None
+
+        for ack in ("Yes.", "Hello", "Haan ji"):
+            st = S.RealEstateState()
+            st.initial_property_location = "Palm Terraces"
+            st.step = S.RealEstateStep.INTRODUCTION
+            st.intro_completed = False
+            st.last_user_text = ack
+
+            tools = T.RealEstateTools(st, _noop, _noop)
+            res_handoff = await tools.book_advisor_handoff(reason="caller said yes")
+            assert res_handoff.startswith("REJECTED:"), res_handoff
+            assert st.step == S.RealEstateStep.INTRODUCTION
+            assert st.closing_spoken is False
+            assert st.final_disposition != "Engaged Intent Unclear"
+
+            res_cb = await tools.schedule_callback(preferred_day="Today")
+            assert res_cb.startswith("REJECTED:"), res_cb
+            assert st.step == S.RealEstateStep.INTRODUCTION
+            assert st.closing_spoken is False
+
+            res_int = await tools.customer_interested()
+            assert res_int.startswith("REJECTED:"), res_int
+            assert st.step == S.RealEstateStep.INTRODUCTION
+
+    asyncio.run(_run())
