@@ -6,7 +6,7 @@
  * Strips Devanagari/Hindi characters and parenthesized Hindi transliterations from text,
  * ensuring clean English-only rendering.
  *
- * Example: "Mayank Ojha (मयंक ओझा)" -> "Mayank Ojha"
+ * Example: "John Doe (जॉन डो)" -> "John Doe"
  * Example: "Estate Green, JMD Megapolis (एस्टेट ग्रीन)" -> "Estate Green, JMD Megapolis"
  */
 export function cleanEnglishOnly(str?: string | null): string {

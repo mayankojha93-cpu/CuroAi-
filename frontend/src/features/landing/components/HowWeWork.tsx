@@ -1,14 +1,45 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { ArrowLeft } from 'lucide-react';
 import { PRODUCTS } from '../data/curoContent';
 
-export const HowWeWork: React.FC = () => {
-  const [activeId, setActiveId] = useState(PRODUCTS[0].id);
+interface HowWeWorkProps {
+  initialProductId?: string;
+  onBackHome?: () => void;
+  onTalkAbout?: () => void;
+}
+
+export const HowWeWork: React.FC<HowWeWorkProps> = ({
+  initialProductId,
+  onBackHome,
+  onTalkAbout,
+}) => {
+  const [activeId, setActiveId] = useState(initialProductId || PRODUCTS[0].id);
+
+  useEffect(() => {
+    if (initialProductId && PRODUCTS.some((p) => p.id === initialProductId)) {
+      setActiveId(initialProductId);
+    }
+  }, [initialProductId]);
+
   const current = PRODUCTS.find((p) => p.id === activeId) ?? PRODUCTS[0];
 
   return (
-    <section id="services" className="relative py-28 px-6 text-[#f1eff7]">
+    <section id="services" className="relative min-h-[calc(100vh-140px)] pt-32 pb-24 px-6 text-[#f1eff7]">
       <div className="mx-auto max-w-[1300px]">
-        <span className="we-eyebrow">[ Services ]</span>
+        {onBackHome && (
+          <button
+            type="button"
+            onClick={onBackHome}
+            className="mb-8 inline-flex items-center gap-2 rounded-full border border-white/[0.14] bg-white/[0.03] px-4 py-2 text-[11px] uppercase tracking-[0.14em] text-[#a9a7bb] hover:text-[#f1eff7] hover:border-white/30 transition-colors cursor-pointer"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span>Back to Home</span>
+          </button>
+        )}
+
+        <div>
+          <span className="we-eyebrow">[ Services ]</span>
+        </div>
         <h2 className="mt-5 font-extrabold tracking-[-0.06em] leading-none text-[clamp(2.5rem,7vw,6.8rem)]">
           One platform.<br />Seven products<span className="text-[var(--accent)]">.</span>
         </h2>
@@ -58,12 +89,19 @@ export const HowWeWork: React.FC = () => {
             <p className="mt-4 text-[14px] leading-[1.7] text-[#a9a7bb] max-w-[52ch]">
               {current.bullets[0]}. {current.bullets[1]}.
             </p>
-            <a
-              href="#contact"
-              className="mt-7 inline-flex items-center gap-2 min-h-[50px] px-7 rounded-full bg-[var(--accent)] text-[#17161f] font-bold text-[14px] tracking-[0.04em] hover:bg-white transition-colors"
+            <button
+              type="button"
+              onClick={() => {
+                if (onTalkAbout) {
+                  onTalkAbout();
+                } else {
+                  window.location.hash = '#contact';
+                }
+              }}
+              className="mt-7 inline-flex items-center gap-2 min-h-[50px] px-7 rounded-full bg-[var(--accent)] text-[#17161f] font-bold text-[14px] tracking-[0.04em] hover:bg-white transition-colors cursor-pointer"
             >
               Talk about {current.title.replace('.', '')} &rarr;
-            </a>
+            </button>
           </div>
 
           <ul className="grid gap-3">

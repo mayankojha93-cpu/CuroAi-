@@ -99,11 +99,12 @@ export const PinnedProducts: React.FC = () => {
   }, []);
 
   return (
-    <section
-      id="method"
-      ref={sectionRef}
-      className="relative w-full overflow-hidden bg-[#f4eee2] text-[#17161f]"
-    >
+    <div className="relative">
+      <section
+        id="method"
+        ref={sectionRef}
+        className="relative w-full overflow-hidden bg-[#f4eee2] text-[#17161f]"
+      >
       <div
         ref={trackRef}
         className={reduced ? 'flex flex-col gap-16 py-20 px-6 max-w-6xl mx-auto' : 'flex w-max h-[100svh] items-center'}
@@ -188,6 +189,7 @@ export const PinnedProducts: React.FC = () => {
           })}
         </div>
       )}
-    </section>
+      </section>
+    </div>
   );
 };

@@ -29,6 +29,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLogin }) => {
   const [scrollProgress, setScrollProgress] = useState(0);
   const [scrollY, setScrollY] = useState(0);
   const [lang, setLang] = useState<'en' | 'hi'>('en');
+  const [view, setView] = useState<'home' | 'products'>(() => {
+    if (typeof window === 'undefined') return 'home';
+    return window.location.pathname === '/products' || window.location.hash.startsWith('#products')
+      ? 'products'
+      : 'home';
+  });
+  const [selectedProductId, setSelectedProductId] = useState<string | undefined>(undefined);
 
   const lenisRef = useRef<Lenis | null>(null);
   const auditInputRef = useRef<HTMLInputElement | null>(null);
@@ -87,7 +94,17 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLogin }) => {
     };
   }, []);
 
-  const handleNavigate = useCallback((hash: string) => {
+  useEffect(() => {
+    const onPopState = () => {
+      const isProducts =
+        window.location.pathname === '/products' || window.location.hash.startsWith('#products');
+      setView(isProducts ? 'products' : 'home');
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const scrollToSection = useCallback((hash: string) => {
     const target = document.querySelector(hash);
     if (!target) return;
     if (lenisRef.current) {
@@ -96,6 +113,46 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLogin }) => {
       target.scrollIntoView({ behavior: 'smooth' });
     }
   }, []);
+
+  const handleNavigate = useCallback(
+    (hash: string) => {
+      if (hash === '#products' || hash === '#services' || hash.startsWith('#product-')) {
+        const prodId = hash.startsWith('#product-') ? hash.replace('#product-', '') : undefined;
+        setSelectedProductId(prodId);
+        setView('products');
+        if (window.location.pathname !== '/products') {
+          window.history.pushState({ page: 'products' }, '', '/products');
+        }
+        if (lenisRef.current) {
+          lenisRef.current.scrollTo(0, { immediate: true, force: true });
+        }
+        window.scrollTo({ top: 0, behavior: 'auto' });
+        setScrollY(0);
+        setScrollProgress(0);
+        requestAnimationFrame(() => {
+          lenisRef.current?.resize();
+          ScrollTrigger.refresh();
+        });
+        return;
+      }
+
+      if (view !== 'home') {
+        setView('home');
+        if (window.location.pathname === '/products') {
+          window.history.pushState({ page: 'home' }, '', '/');
+        }
+        window.setTimeout(() => {
+          lenisRef.current?.resize();
+          ScrollTrigger.refresh();
+          scrollToSection(hash);
+        }, 80);
+        return;
+      }
+
+      scrollToSection(hash);
+    },
+    [scrollToSection, view]
+  );
 
   const handleFocusAudit = useCallback(() => {
     handleNavigate('#audit');
@@ -116,25 +173,34 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLogin }) => {
       <LangSwitcher lang={lang} onChange={setLang} />
       <ScrollProgress progress={scrollProgress} />
 
-      <main>
-        {/* Preserved: 1. Global Sphere + index.html Hero Title */}
-        <Hero
-          ready={preloaderDone}
-          scrollY={scrollY}
-          onScrollDown={() => handleNavigate('#clients')}
-          onNavigate={handleNavigate}
-        />
-        <LogoMarquee />
-        <PlatformIntro />
-        <PinnedProducts />
-        <HowWeWork />
-        <AuditInput inputRef={auditInputRef} onNavigate={handleNavigate} />
-        <StatementMarquee />
-        {/* Preserved: 3. TALK TO CURO AI */}
-        <ContactCards />
-        {/* Preserved: 4. THE CURE */}
-        <ClosingStatement />
-      </main>
+      {view === 'products' ? (
+        <main>
+          <HowWeWork
+            initialProductId={selectedProductId}
+            onBackHome={() => handleNavigate('#hero')}
+            onTalkAbout={() => handleNavigate('#contact')}
+          />
+        </main>
+      ) : (
+        <main>
+          {/* Preserved: 1. Global Sphere + index.html Hero Title */}
+          <Hero
+            ready={preloaderDone}
+            scrollY={scrollY}
+            onScrollDown={() => handleNavigate('#clients')}
+            onNavigate={handleNavigate}
+          />
+          <LogoMarquee />
+          <PlatformIntro />
+          <PinnedProducts />
+          <AuditInput inputRef={auditInputRef} onNavigate={handleNavigate} />
+          <StatementMarquee />
+          {/* Preserved: 3. TALK TO CURO AI */}
+          <ContactCards />
+          {/* Preserved: 4. THE CURE */}
+          <ClosingStatement />
+        </main>
+      )}
 
       <Footer onNavigate={handleNavigate} onLogin={onLogin} />
     </div>

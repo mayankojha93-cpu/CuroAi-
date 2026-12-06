@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { MOTION } from '../motion/config';
+import { createWorldLandTester } from '../data/worldLandMask';
 
 const HUBS = [
   { name: 'DELHI · IND · HQ', lat: 28.61, lon: 77.2 },
@@ -11,50 +12,13 @@ const HUBS = [
   { name: 'TOKYO · JP', lat: 35.68, lon: 139.69 },
 ] as const;
 
-/**
- * Procedural equirectangular continent mask (lat/lon in degrees).
- * Placeholder land-mask — can be swapped with an official equirectangular PNG land-mask texture in /public.
- */
-function isLand(lat: number, lon: number): boolean {
-  // North America
-  if (lat > 14 && lat < 72 && lon > -168 && lon < -52) {
-    if (lat < 30 && lon > -98 && lon < -82) return false;
-    if (lat > 50 && lon > -95 && lon < -75) return false;
-    return true;
-  }
-  // Greenland
-  if (lat > 60 && lat < 83 && lon > -55 && lon < -18) return true;
-  // South America
-  if (lat > -56 && lat < 13 && lon > -82 && lon < -34) {
-    if (lat < -20 && lon > -50) return false;
-    return true;
-  }
-  // Europe
-  if (lat > 36 && lat < 71 && lon > -10 && lon < 45) return true;
-  // Africa
-  if (lat > -35 && lat < 37 && lon > -18 && lon < 52) {
-    if (lat > 18 && lon < -8) return false;
-    return true;
-  }
-  // Asia + India + Japan
-  if (lat > 6 && lat < 76 && lon >= 45 && lon < 150) {
-    if (lat < 22 && lon > 108 && lon < 122) return false;
-    return true;
-  }
-  // Southeast Asia / Indonesia
-  if (lat > -10 && lat < 10 && lon > 95 && lon < 142) return Math.sin(lon * 0.4) > 0;
-  // Australia
-  if (lat > -44 && lat < -11 && lon > 113 && lon < 154) return true;
-  return false;
-}
-
 function latLonToVec3(lat: number, lon: number, rad: number): THREE.Vector3 {
-  const phi = (90 - lat) * (Math.PI / 180);
-  const theta = (lon + 180) * (Math.PI / 180);
+  const latRad = lat * (Math.PI / 180);
+  const lonRad = lon * (Math.PI / 180);
   return new THREE.Vector3(
-    -rad * Math.sin(phi) * Math.cos(theta),
-    rad * Math.cos(phi),
-    rad * Math.sin(phi) * Math.sin(theta)
+    rad * Math.cos(latRad) * Math.sin(lonRad),
+    rad * Math.sin(latRad),
+    rad * Math.cos(latRad) * Math.cos(lonRad)
   );
 }
 
@@ -104,9 +68,12 @@ export const GlobeCanvas: React.FC = () => {
     const coreMesh = new THREE.Mesh(coreGeo, coreMat);
     globeGroup.add(coreMesh);
 
-    // High-density Fibonacci sphere continent dots with per-vertex colors for cursor proximity glow
-    const totalSamples = 34000;
-    const landPositions: number[] = [];
+    // High-density Fibonacci sphere continent dots using real-world coastlines + intro scatter-to-globe assembly
+    const isLand = createWorldLandTester();
+    const totalSamples = 64000;
+    const targetPositions: number[] = [];
+    const startPositions: number[] = [];
+    const dotDelays: number[] = [];
     const landColors: number[] = [];
     const goldenAngle = Math.PI * (3 - Math.sqrt(5));
 
@@ -118,34 +85,51 @@ export const GlobeCanvas: React.FC = () => {
       const z = Math.sin(theta) * r;
 
       const lat = Math.asin(y) * (180 / Math.PI);
-      const lon = Math.atan2(z, x) * (180 / Math.PI);
+      const lon = Math.atan2(x, z) * (180 / Math.PI);
 
       if (isLand(lat, lon)) {
-        landPositions.push(x * radius, y * radius, z * radius);
-        landColors.push(0.86, 0.85, 0.91);
+        const tx = x * radius;
+        const ty = y * radius;
+        const tz = z * radius;
+        targetPositions.push(tx, ty, tz);
+
+        // Scatter outward into a wide 3D particle cloud for the intro assembly animation
+        const spread = 2.6 + Math.random() * 2.8;
+        startPositions.push(
+          tx * spread + (Math.random() - 0.5) * 3.4,
+          ty * spread + (Math.random() - 0.5) * 2.4,
+          tz * spread + (Math.random() - 0.5) * 2.4
+        );
+        dotDelays.push(Math.random() * 0.35);
+        landColors.push(0.88, 0.87, 0.93);
       }
     }
 
+    const targetPosArr = new Float32Array(targetPositions);
+    const startPosArr = new Float32Array(startPositions);
+    const initialPosArr = reduced ? new Float32Array(targetPositions) : new Float32Array(startPositions);
     const baseColorArr = new Float32Array(landColors);
+
     const pointsGeo = new THREE.BufferGeometry();
-    pointsGeo.setAttribute('position', new THREE.Float32BufferAttribute(landPositions, 3));
+    const posAttr = new THREE.Float32BufferAttribute(initialPosArr, 3);
+    pointsGeo.setAttribute('position', posAttr);
     const colorAttr = new THREE.Float32BufferAttribute(landColors, 3);
     pointsGeo.setAttribute('color', colorAttr);
     const pointsMat = new THREE.PointsMaterial({
-      size: 0.013,
+      size: 0.0115,
       vertexColors: true,
       transparent: true,
-      opacity: 0.78,
+      opacity: reduced ? 0.78 : 0.15,
       depthWrite: false,
     });
     globeGroup.add(new THREE.Points(pointsGeo, pointsMat));
 
-    // Outer fresnel-like rim rings
+    // Outer fresnel-like rim rings (fade in as the dots assemble into the sphere)
     const ringGeo = new THREE.RingGeometry(radius * 1.02, radius * 1.032, 128);
     const ringMat = new THREE.MeshBasicMaterial({
       color: 0xff6a13,
       transparent: true,
-      opacity: 0.3,
+      opacity: reduced ? 0.3 : 0,
       side: THREE.DoubleSide,
     });
     scene.add(new THREE.Mesh(ringGeo, ringMat));
@@ -154,7 +138,7 @@ export const GlobeCanvas: React.FC = () => {
     const outerGlowMat = new THREE.MeshBasicMaterial({
       color: 0xf1eff7,
       transparent: true,
-      opacity: 0.08,
+      opacity: reduced ? 0.08 : 0,
       side: THREE.DoubleSide,
     });
     scene.add(new THREE.Mesh(outerGlowGeo, outerGlowMat));
@@ -251,8 +235,8 @@ export const GlobeCanvas: React.FC = () => {
     const cursorRing = new THREE.Mesh(cursorRingGeo, cursorRingMat);
     globeGroup.add(cursorRing);
 
-    // Orient toward India initially
-    globeGroup.rotation.y = -2.15;
+    // Orient toward India initially (Delhi ~77.2°E -> -1.35 rad around Y)
+    globeGroup.rotation.y = -1.35;
     globeGroup.rotation.x = 0.28;
 
     const raycaster = new THREE.Raycaster();
@@ -341,9 +325,45 @@ export const GlobeCanvas: React.FC = () => {
     let raf = 0;
     let t = 0;
     let lastHubLabel = 'DELHI · IND · HQ';
+    const assembleDurationMs = 1750;
+    const assembleStart = performance.now();
+    let assembled = reduced;
 
     const animate = () => {
       t += 0.005;
+
+      // Intro animation: scattered dots fly in and assemble onto the sphere
+      if (!assembled) {
+        const elapsed = performance.now() - assembleStart;
+        const rawProgress = Math.min(1, elapsed / assembleDurationMs);
+        const posArr = posAttr.array as Float32Array;
+        const dotCount = dotDelays.length;
+
+        for (let d = 0; d < dotCount; d++) {
+          const delay = dotDelays[d];
+          const localP = Math.max(0, Math.min(1, (rawProgress - delay) / (1 - delay)));
+          const eased = 1 - Math.pow(1 - localP, 3);
+          const idx3 = d * 3;
+          posArr[idx3] = startPosArr[idx3] + (targetPosArr[idx3] - startPosArr[idx3]) * eased;
+          posArr[idx3 + 1] = startPosArr[idx3 + 1] + (targetPosArr[idx3 + 1] - startPosArr[idx3 + 1]) * eased;
+          posArr[idx3 + 2] = startPosArr[idx3 + 2] + (targetPosArr[idx3 + 2] - startPosArr[idx3 + 2]) * eased;
+        }
+        posAttr.needsUpdate = true;
+
+        const revealEase = 1 - Math.pow(1 - rawProgress, 2);
+        pointsMat.opacity = 0.15 + 0.63 * revealEase;
+        ringMat.opacity = 0.3 * Math.max(0, (rawProgress - 0.55) / 0.45);
+        outerGlowMat.opacity = 0.08 * Math.max(0, (rawProgress - 0.55) / 0.45);
+
+        if (rawProgress >= 1) {
+          posArr.set(targetPosArr);
+          posAttr.needsUpdate = true;
+          pointsMat.opacity = 0.78;
+          ringMat.opacity = 0.3;
+          outerGlowMat.opacity = 0.08;
+          assembled = true;
+        }
+      }
 
       if (!dragging) {
         if (targetFocusRotY !== null && targetFocusRotX !== null) {

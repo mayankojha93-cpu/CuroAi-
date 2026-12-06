@@ -182,7 +182,7 @@ const DashboardView: React.FC<DashboardViewProps> = ({ user, onLogout }) => {
   );
 };
 
-type AppRoute = '/' | '/login' | '/dashboard';
+type AppRoute = '/' | '/products' | '/login' | '/dashboard';
 
 function resolveRoute(): AppRoute {
   const path = window.location.pathname.toLowerCase();
@@ -193,6 +193,9 @@ function resolveRoute(): AppRoute {
   }
   if (path === '/dashboard' || hash === '#/dashboard' || hash === '#dashboard') {
     return '/dashboard';
+  }
+  if (path === '/products' || hash.startsWith('#products')) {
+    return '/products';
   }
   return '/';
 }

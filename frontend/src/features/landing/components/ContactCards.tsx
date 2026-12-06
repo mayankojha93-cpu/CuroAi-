@@ -28,7 +28,7 @@ export const ContactCards: React.FC = () => {
           Let’s pick your first workflow<span className="we-accent-dot">.</span>
         </h2>
         <p className="mt-3 text-[13px] text-[#8A8A8A]">
-          Direct contact: <span className="text-[#F0EEF5]">Mayank Ojha</span> &middot; Start with one workflow, one team, one month.
+          Start with one workflow, one team, one month.
         </p>
 
         {/* Two wide glass cards side by side */}
@@ -45,7 +45,7 @@ export const ContactCards: React.FC = () => {
                 <div className="text-[14px] md:text-[15px] font-bold text-[#F0EEF5] group-hover:text-[var(--accent)] transition-colors truncate">
                   hello@curoai.in
                 </div>
-                <div className="text-[11px] text-[#8A8A8A]">Mayank Ojha &middot; Direct email</div>
+                <div className="text-[11px] text-[#8A8A8A]">Direct email</div>
               </div>
             </div>
             <ArrowRight className="h-4 w-4 text-[#8A8A8A] we-arrow-nudge group-hover:text-[var(--accent)] shrink-0" />

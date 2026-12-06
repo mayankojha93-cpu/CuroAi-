@@ -83,7 +83,10 @@ export const FloatingNav: React.FC<FloatingNavProps> = ({
               <button
                 type="button"
                 onMouseEnter={() => setActiveMenu('products')}
-                onClick={() => setActiveMenu(activeMenu === 'products' ? null : 'products')}
+                onClick={() => {
+                  setActiveMenu(null);
+                  onNavigate('#products');
+                }}
                 className="hover:text-[#F0EEF5] transition-colors cursor-pointer"
               >
                 PRODUCTS▾
@@ -105,26 +108,6 @@ export const FloatingNav: React.FC<FloatingNavProps> = ({
                 className="hover:text-[#F0EEF5] transition-colors cursor-pointer"
               >
                 CLIENTS
-              </button>
-            </li>
-            <li>
-              <button
-                type="button"
-                onMouseEnter={() => setActiveMenu('results')}
-                onClick={() => setActiveMenu(activeMenu === 'results' ? null : 'results')}
-                className="hover:text-[#F0EEF5] transition-colors cursor-pointer"
-              >
-                RESULTS▾
-              </button>
-            </li>
-            <li>
-              <button
-                type="button"
-                onMouseEnter={() => setActiveMenu('more')}
-                onClick={() => setActiveMenu(activeMenu === 'more' ? null : 'more')}
-                className="hover:text-[#F0EEF5] transition-colors cursor-pointer"
-              >
-                MORE▾
               </button>
             </li>
             <li>
@@ -210,7 +193,7 @@ export const FloatingNav: React.FC<FloatingNavProps> = ({
 
             <div className="flex flex-col gap-5 text-2xl font-bold tracking-tight text-[#F0EEF5]">
               {[
-                { label: '01 · Products', href: '#platform' },
+                { label: '01 · Products', href: '#products' },
                 { label: '02 · Method', href: '#method' },
                 { label: '03 · Clients', href: '#clients' },
                 { label: '04 · Audit Tool', href: '#audit' },
