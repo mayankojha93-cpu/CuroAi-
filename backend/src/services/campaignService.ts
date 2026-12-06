@@ -865,7 +865,6 @@ export class CampaignService {
         WHERE rl.campaign_id = $1
            OR rl.id IN (SELECT DISTINCT re_lead_id FROM calls WHERE campaign_id = $1 AND re_lead_id IS NOT NULL)
         ORDER BY COALESCE(latest_call.created_at, rl.created_at) DESC
-        LIMIT 500
       `;
       const reRes = await pool.query(reQuery, [campaignId]);
       if (reRes.rows.length > 0) {
@@ -923,7 +922,6 @@ export class CampaignService {
       WHERE cu.campaign_id = $1 
          OR cu.id IN (SELECT customer_id FROM calls WHERE campaign_id = $1)
       ORDER BY COALESCE(latest_call.created_at, cu.created_at) DESC
-      LIMIT 500
     `;
     const res = await pool.query(query, [campaignId]);
     return res.rows.map((row: any) => ({

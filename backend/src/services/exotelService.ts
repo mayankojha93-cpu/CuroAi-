@@ -19,6 +19,35 @@ export interface ExotelCallResult {
  * Exotel dials the target phone number, and upon answer, immediately opens a bidirectional
  * WebSocket stream to our Exotel WSS Audio Bridge.
  */
+const EXOTEL_POST_MIN_INTERVAL_MS = 1200;
+const EXOTEL_429_MAX_RETRIES = 2;
+let exotelPostQueue: Promise<void> = Promise.resolve();
+let lastExotelPostAt = 0;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function runPacedExotelPost<T>(fn: () => Promise<T>): Promise<T> {
+  const previous = exotelPostQueue;
+  let release!: () => void;
+  exotelPostQueue = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+
+  await previous;
+  try {
+    const elapsed = Date.now() - lastExotelPostAt;
+    if (elapsed < EXOTEL_POST_MIN_INTERVAL_MS) {
+      await sleep(EXOTEL_POST_MIN_INTERVAL_MS - elapsed);
+    }
+    lastExotelPostAt = Date.now();
+    return await fn();
+  } finally {
+    release();
+  }
+}
+
 export async function initiateExotelWssCall(params: ExotelWssCallParams): Promise<ExotelCallResult> {
   const accountSid = env.EXOTEL_ACCOUNT_SID || env.EXOTEL_SID || 'curoai1m';
   const apiKey = env.EXOTEL_API_KEY || '';
@@ -85,25 +114,46 @@ export async function initiateExotelWssCall(params: ExotelWssCallParams): Promis
     CustomField: params.callId,
   });
 
-  const response = await fetch(apiUrl, {
-    method: 'POST',
-    headers: {
-      Authorization: authHeader,
-      'Content-Type': 'application/x-www-form-urlencoded',
-    },
-    body: formData.toString(),
-  });
-
-  const resText = await response.text();
+  let response!: Response;
+  let resText = '';
   let json: any = {};
-  try {
-    json = JSON.parse(resText);
-  } catch {
-    throw new Error(`Exotel API returned non-JSON HTTP ${response.status}: ${resText.slice(0, 300)}`);
-  }
 
-  if (!response.ok) {
+  for (let attempt = 0; attempt <= EXOTEL_429_MAX_RETRIES; attempt++) {
+    response = await runPacedExotelPost(() =>
+      fetch(apiUrl, {
+        method: 'POST',
+        headers: {
+          Authorization: authHeader,
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: formData.toString(),
+      })
+    );
+
+    resText = await response.text();
+    try {
+      json = JSON.parse(resText);
+    } catch {
+      throw new Error(`Exotel API returned non-JSON HTTP ${response.status}: ${resText.slice(0, 300)}`);
+    }
+
     const errorMsg = json?.RestException?.Message || json?.message || `HTTP ${response.status}`;
+    const isRateLimited = response.status === 429 || /too many post requests/i.test(String(errorMsg));
+
+    if (response.ok) {
+      break;
+    }
+
+    if (isRateLimited && attempt < EXOTEL_429_MAX_RETRIES) {
+      const backoffMs = 2000 * (attempt + 1);
+      logger.warn(
+        { callId: params.callId, attempt: attempt + 1, backoffMs, errorMsg },
+        'Exotel rate-limited POST request; backing off and retrying'
+      );
+      await sleep(backoffMs);
+      continue;
+    }
+
     logger.error({ callId: params.callId, errorMsg, json }, 'Exotel WSS call initiation rejected');
     throw new Error(`Exotel error: ${errorMsg}`);
   }
