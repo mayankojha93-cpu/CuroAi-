@@ -194,6 +194,18 @@ class PlayoutTracker(FrameProcessor):
     def _flush_spoken_turn(self, interrupted: bool = False):
         spoken = " ".join(self._spoken_chunks).strip()
         self._spoken_chunks.clear()
+        if interrupted and getattr(self.state, "intro_question_spoken", False):
+            queued_low = (getattr(self.state, "last_queued_llm_reply", "") or "").lower()
+            spoken_low = spoken.lower()
+            if any(
+                k in queued_low
+                for k in ("selling or renting", "sell or rent", "sell ya rent", "buyers and tenants", "buyers aur tenants")
+            ) and not any(
+                k in spoken_low for k in ("good offer", "achha offer", "sell or rent", "selling or renting", "sell ya rent")
+            ):
+                self.state.intro_question_spoken = False
+                self.state.last_queued_llm_reply = ""
+                logger.info("🔄 Interrupted before Dual-Demand Hook finished -> resetting intro_question_spoken=False")
         if not spoken:
             return
         self.state.last_bot_utterance = spoken
