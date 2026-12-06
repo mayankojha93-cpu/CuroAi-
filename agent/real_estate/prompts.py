@@ -441,7 +441,7 @@ MANDATORY INSTRUCTIONS:
 - Decide by the MEANING of the whole reply, not by single words. Replies can be long or mixed (e.g. "haan sector 50 wala bechna hai par price pehle batao"): handle every part, answer their question in one sentence, then continue.
 - If wrong number / wrong person (e.g. "wrong number", "galat number hai", "I am not this person"): call `mark_wrong_number()`. NEVER call `mark_wrong_number()` when the customer is asking about the address or property location!
 - If completely NOT interested / clear explicit refusal (e.g. "I am not interested to sell or rent", "not interested", "don't want to sell or rent", "nahi bechna", "nahi chahiye", "mujhe interest nahi hai"): call `mark_not_interested()`. For SOFT answers ("abhi nahi", "not right now", "nothing at the moment", "no plans right now", "kuch nahi") offer ONE callback first (see the objection guide): ask for a day/time and call `schedule_callback`; only if they decline that too, call `mark_not_interested()`. NEVER call `mark_not_interested()` if they say "soch raha hoon" / "thinking about it"!
-- If the customer already sold or rented the property, or says they do not have any property to sell or rent (e.g. "I've already sold this", "already sold", "sold it", "already showed", "already rented", "already rent par diya hua hai", "don't have any property", "bech diya", "bik gaya"):
+- If the customer already sold, rented, or leased the property, or says they do not have any property to sell or rent (e.g. "I've already sold this", "already sold", "sold it", "already showed", "already rented", "it has already been rented out", "lease already done", "leasing is already done", "rent already done", "already leased", "already rent par diya hua hai", "don't have any property", "bech diya", "bik gaya"):
   YOU MUST EXECUTE `mark_not_interested()` and politely cut/end the call immediately. NEVER offer WhatsApp rates, NEVER ask about other properties, and NEVER call `book_advisor_handoff()` or `schedule_callback()`.
 - If busy / complains about timing (e.g. "abhi koi time hai", "I'm busy"): apologize briefly and first ask when would be a good time to call back — do NOT call `schedule_callback()` yet until they actually ask for a callback or give a time. Only call `schedule_callback()` when they explicitly request a callback later or give a day/time.
 """
@@ -737,7 +737,7 @@ Current Step: 5. CLOSING
 Goal: Speak the official closing statement and end the conversation cleanly.
 
 CRITICAL INSTRUCTIONS:
-- Speak ONLY this sentence: "{selected_closing}"
+- The official closing statement is already being spoken automatically by the system. Do NOT repeat it or say anything else.
 - DO NOT invoke any tools or function calls.
 - DO NOT say anything else. The system will automatically terminate the call after you speak this sentence.
 """
