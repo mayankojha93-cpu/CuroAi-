@@ -124,16 +124,7 @@ export const GlobeCanvas: React.FC = () => {
     });
     globeGroup.add(new THREE.Points(pointsGeo, pointsMat));
 
-    // Outer fresnel-like rim rings (fade in as the dots assemble into the sphere)
-    const ringGeo = new THREE.RingGeometry(radius * 1.02, radius * 1.032, 128);
-    const ringMat = new THREE.MeshBasicMaterial({
-      color: 0xff6a13,
-      transparent: true,
-      opacity: reduced ? 0.3 : 0,
-      side: THREE.DoubleSide,
-    });
-    scene.add(new THREE.Mesh(ringGeo, ringMat));
-
+    // Outer fresnel-like rim glow (fades in as the dots assemble into the sphere)
     const outerGlowGeo = new THREE.RingGeometry(radius * 1.032, radius * 1.06, 128);
     const outerGlowMat = new THREE.MeshBasicMaterial({
       color: 0xf1eff7,
@@ -223,17 +214,6 @@ export const GlobeCanvas: React.FC = () => {
       globeGroup.add(packet);
       arcPackets.push({ curve, mesh: packet, offset });
     });
-
-    // Subtle cursor-proximity ring on the globe surface
-    const cursorRingGeo = new THREE.RingGeometry(0.05, 0.068, 32);
-    const cursorRingMat = new THREE.MeshBasicMaterial({
-      color: 0xff6a13,
-      transparent: true,
-      opacity: 0,
-      side: THREE.DoubleSide,
-    });
-    const cursorRing = new THREE.Mesh(cursorRingGeo, cursorRingMat);
-    globeGroup.add(cursorRing);
 
     // Orient toward India initially (Delhi ~77.2°E -> -1.35 rad around Y)
     globeGroup.rotation.y = -1.35;
@@ -352,14 +332,12 @@ export const GlobeCanvas: React.FC = () => {
 
         const revealEase = 1 - Math.pow(1 - rawProgress, 2);
         pointsMat.opacity = 0.15 + 0.63 * revealEase;
-        ringMat.opacity = 0.3 * Math.max(0, (rawProgress - 0.55) / 0.45);
         outerGlowMat.opacity = 0.08 * Math.max(0, (rawProgress - 0.55) / 0.45);
 
         if (rawProgress >= 1) {
           posArr.set(targetPosArr);
           posAttr.needsUpdate = true;
           pointsMat.opacity = 0.78;
-          ringMat.opacity = 0.3;
           outerGlowMat.opacity = 0.08;
           assembled = true;
         }
@@ -386,21 +364,15 @@ export const GlobeCanvas: React.FC = () => {
         }
       }
 
-      // Raycast cursor onto globe surface for live dot-matrix highlight + cursor ring
+      // Raycast cursor onto globe surface for live dot-matrix highlight
       raycaster.setFromCamera(pointerNDC, camera);
       const hits = raycaster.intersectObject(coreMesh, false);
       if (hits.length > 0 && !reduced) {
         hasSurfaceHover = true;
         hoverLocalPoint.copy(hits[0].point);
         globeGroup.worldToLocal(hoverLocalPoint);
-        cursorRing.position.copy(hoverLocalPoint).normalize().multiplyScalar(radius * 1.014);
-        cursorRing.lookAt(hoverLocalPoint.clone().multiplyScalar(2));
-        cursorRingMat.opacity += (0.7 - cursorRingMat.opacity) * 0.18;
-        const pulse = 1 + Math.sin(t * 8) * 0.14;
-        cursorRing.scale.setScalar(pulse);
       } else {
         hasSurfaceHover = false;
-        cursorRingMat.opacity += (0 - cursorRingMat.opacity) * 0.14;
       }
 
       // Update vertex colors near cursor hover point for subtle interactive ripple
