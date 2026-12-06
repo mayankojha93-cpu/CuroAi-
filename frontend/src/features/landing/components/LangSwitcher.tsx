@@ -1,15 +1,15 @@
 import React, { useState } from 'react';
+import { Home } from 'lucide-react';
 import { useScrambleText } from '../motion/scramble';
 
 interface LangSwitcherProps {
-  lang: 'en' | 'hi';
-  onChange: (lang: 'en' | 'hi') => void;
+  onNavigate: (hash: string) => void;
 }
 
-export const LangSwitcher: React.FC<LangSwitcherProps> = ({ lang, onChange }) => {
+export const LangSwitcher: React.FC<LangSwitcherProps> = ({ onNavigate }) => {
   const [hovered, setHovered] = useState(false);
-  const enText = useScrambleText('English', hovered);
-  const hiText = useScrambleText('हिन्दी', hovered);
+  const homeText = useScrambleText('Home', hovered);
+  const demoText = useScrambleText('Book Demo', hovered);
 
   return (
     <div
@@ -20,33 +20,29 @@ export const LangSwitcher: React.FC<LangSwitcherProps> = ({ lang, onChange }) =>
       <div className="we-glass-dark rounded-full p-1.5 flex items-center gap-2 transition-all duration-300">
         <button
           type="button"
-          onClick={() => onChange(lang === 'en' ? 'hi' : 'en')}
-          aria-label="Switch language"
-          className="h-7 w-7 rounded-full bg-white/[0.08] grid place-items-center text-[11px] font-bold text-[#F0EEF5] shrink-0 cursor-pointer"
+          onClick={() => onNavigate('#hero')}
+          aria-label="Go to Home"
+          className="h-7 w-7 rounded-full bg-white/[0.08] grid place-items-center text-[#F0EEF5] hover:text-[var(--accent)] shrink-0 cursor-pointer transition-colors"
         >
-          {lang === 'en' ? 'EN' : 'हि'}
+          <Home className="h-3.5 w-3.5" />
         </button>
 
         {hovered && (
-          <div className="flex items-center gap-2 pr-2 text-[11px] tracking-[0.08em]">
+          <div className="flex items-center gap-2 pr-2 text-[11px] tracking-[0.08em] whitespace-nowrap">
             <button
               type="button"
-              onClick={() => onChange('en')}
-              className={`cursor-pointer transition-colors ${
-                lang === 'en' ? 'text-[var(--accent)] font-bold' : 'text-[#8A8A8A] hover:text-[#F0EEF5]'
-              }`}
+              onClick={() => onNavigate('#hero')}
+              className="cursor-pointer transition-colors text-[#F0EEF5] hover:text-[var(--accent)] font-bold"
             >
-              {enText.display}
+              {homeText.display}
             </button>
             <span className="text-[#8A8A8A]">&middot;</span>
             <button
               type="button"
-              onClick={() => onChange('hi')}
-              className={`cursor-pointer transition-colors ${
-                lang === 'hi' ? 'text-[var(--accent)] font-bold' : 'text-[#8A8A8A] hover:text-[#F0EEF5]'
-              }`}
+              onClick={() => onNavigate('#contact')}
+              className="cursor-pointer transition-colors text-[var(--accent)] hover:text-[#F0EEF5] font-bold"
             >
-              {hiText.display}
+              {demoText.display}
             </button>
           </div>
         )}

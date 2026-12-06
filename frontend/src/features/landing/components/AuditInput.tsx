@@ -129,17 +129,26 @@ export const AuditInput: React.FC<AuditInputProps> = ({ inputRef, onNavigate }) 
 
       {result && (
         <div className="relative z-10 mt-6 w-[min(560px,calc(100vw-48px))] rounded-2xl we-glass p-5 text-left">
-          <div className="flex items-center justify-between">
+          <div className="flex items-start justify-between gap-4">
             <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--accent)]">
               [ RECOMMENDED FIX ]
             </span>
-            <button
-              type="button"
-              onClick={() => onNavigate(`#${result.targetId}`)}
-              className="text-[11px] text-[#a9a7bb] hover:text-white cursor-pointer"
-            >
-              View service &rarr;
-            </button>
+            <div className="flex flex-col items-end gap-1">
+              <button
+                type="button"
+                onClick={() => onNavigate(`#${result.targetId}`)}
+                className="text-[11px] text-[#a9a7bb] hover:text-white cursor-pointer"
+              >
+                View service &rarr;
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('#contact')}
+                className="text-[11px] font-bold text-[var(--accent)] hover:text-white cursor-pointer"
+              >
+                Book demo &rarr;
+              </button>
+            </div>
           </div>
           <div className="mt-2 text-lg font-bold text-[#f1eff7]">{result.product}</div>
           <p className="mt-1 text-[13px] text-[#a9a7bb]">{result.reason}</p>

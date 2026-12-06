@@ -81,6 +81,11 @@ const envSchema = z.object({
   GROQ_API_KEY: z.string().optional().default(''),
   LLM_MODEL: z.string().default('meta-llama/llama-3.3-70b-instruct'),
 
+  // Resend / Landing Page Contact Email
+  RESEND_API_KEY: z.string().optional().default(''),
+  CONTACT_TO_EMAIL: z.string().default('hello@curoai.in'),
+  CONTACT_FROM_EMAIL: z.string().default('Curo AI <onboarding@resend.dev>'),
+
   // Seed / Test customer
   TEST_PHONE: z.string().default('+919999999999'),
   TEST_CUSTOMER_NAME: z.string().default('Raja Nayak'),
