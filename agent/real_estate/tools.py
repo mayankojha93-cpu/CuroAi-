@@ -156,7 +156,9 @@ _POSITIVE_OR_ANSWER_RE = re.compile(
 
 _NO_PROPERTY_OR_SOLD_RE = re.compile(
     r"\b("
-    r"already\s+(?:sold|rented(?:\s*out)?|rent\s*(?:par|pe)\s*(?:diya|di|de\s*diya|de\s*di|hai|hua|huya)|kiray[ae]\s*(?:par|pe)\s*(?:diya|di|de\s*diya|hai)|showed|given|let\s*out|disposed)"
+    r"already\s+(?:(?:been|got|is|was)\s+)?(?:sold|rented(?:\s*out)?|leased(?:\s*out)?|rent\s*(?:par|pe)\s*(?:diya|di|de\s*diya|de\s*di|hai|hua|huya)|kiray[ae]\s*(?:par|pe)\s*(?:diya|di|de\s*diya|hai)|showed|given|let\s*out|disposed)"
+    r"|(?:lease|leasing|rent|renting|deal)(?:\s*[/,]\s*(?:lease|leasing|rent|renting))*\s+(?:is\s+|was\s+|has\s+been\s+)?(?:already\s+)?done"
+    r"|(?:is|was|been)\s+(?:already\s+)?(?:rented|leased)\s+out"
     r"|(?:i'?ve|we'?ve|i|we)\s+(?:already\s+)?sold\s+(?:it|this|that|the\s+(?:flat|house|property|unit|plot)|my\s+(?:flat|house|property|unit|plot))"
     r"|(?:rent|kiray[ae])\s*(?:par|pe)\s*(?:diya|de\s*diya|de\s*di|chuka|chuki)(?:\s*hua)?"
     r"|don'?t\s+have\s+(?:any\s+)?(?:other\s+)?property(?:\s+to\s+(?:sell|rent|lease))?"
@@ -180,7 +182,9 @@ _EXPLICIT_REFUSAL_PHRASES = re.compile(
     r"|(?:un|not\s+)interested"
     r"|don'?t\s+want\s+to\s+(?:sell|rent|lease|talk|proceed)"
     r"|no(?:[,\s]+no)*[.,\s]+thank(?:\s*you|s)"
-    r"|already\s+(?:sold|rented(?:\s*out)?|rent\s*(?:par|pe)\s*(?:diya|di|de\s*diya|de\s*di|hai|hua|huya)|kiray[ae]\s*(?:par|pe)\s*(?:diya|di|de\s*diya|hai)|showed|given|let\s*out|disposed)"
+    r"|already\s+(?:(?:been|got|is|was)\s+)?(?:sold|rented(?:\s*out)?|leased(?:\s*out)?|rent\s*(?:par|pe)\s*(?:diya|di|de\s*diya|de\s*di|hai|hua|huya)|kiray[ae]\s*(?:par|pe)\s*(?:diya|di|de\s*diya|hai)|showed|given|let\s*out|disposed)"
+    r"|(?:lease|leasing|rent|renting|deal)(?:\s*[/,]\s*(?:lease|leasing|rent|renting))*\s+(?:is\s+|was\s+|has\s+been\s+)?(?:already\s+)?done"
+    r"|(?:is|was|been)\s+(?:already\s+)?(?:rented|leased)\s+out"
     r"|(?:rent|kiray[ae])\s*(?:par|pe)\s*(?:diya|de\s*diya|de\s*di|chuka|chuki)(?:\s*hua)?"
     r"|don'?t\s+have\s+(?:any\s+)?(?:other\s+)?property(?:\s+to\s+(?:sell|rent|lease))?"
     r"|no\s+property(?:\s+to\s+(?:sell|rent|lease))?"
@@ -766,6 +770,14 @@ class RealEstateTools:
         """Call ONLY when the customer positively confirms interest OR indicates they are considering selling, renting, or leasing out (e.g. 'looking to lease out', 'lease out', 'rent out', 'sell', 'soch raha hoon', 'thinking about it', 'plan hai').
         NEVER call this on a bare greeting ('Hello', 'Okay', 'Haan', 'Yes'), and NEVER call this when the caller says they are NOT interested, do NOT want to sell/rent, or already sold/rented it out (call `mark_not_interested` instead).
         Optionally accepts category ('residential'/'commercial') or intent ('sale'/'lease'/'rent') if mentioned."""
+        heard = (self.state.last_user_text or "").strip()
+        if heard and (explicit_refusal(heard) or _NO_PROPERTY_OR_SOLD_RE.search(heard)):
+            logger.warning(f"🛑 customer_interested rejected on refusal/already-sold-rented utterance: '{heard}'")
+            return (
+                "REJECTED: The caller refused or stated the property is already sold/rented/leased out. "
+                "Do NOT treat this as interest and do NOT ask property details or callback questions. "
+                "Call `mark_not_interested(caller_words=...)` immediately."
+            )
         heard_tokens = [
             w.strip(".,?!;:-_।॥")
             for w in (self.state.last_user_text or "").lower().split()
@@ -904,7 +916,7 @@ class RealEstateTools:
             if not self.state.agent_summary:
                 self.state.agent_summary = "Customer has no other property to sell or rent"
             await self._go(RealEstateStep.CLOSING)
-            return "Customer has no other property. Speak polite closing and thank them for their time."
+            return "Customer has no other property. Closing message is already being spoken and the call is ending. Do NOT say anything else."
 
         self.state.has_other_property = True
         self.state.is_standalone = False  # new property: decide again from what the caller says
@@ -1107,6 +1119,14 @@ class RealEstateTools:
     async def confirm_share_details_now(self) -> str:
         """Call when the customer agrees to share their property details right now (e.g. 'yes', 'sure', 'haanji', 'okay', or starts giving property details)."""
         heard = (self.state.last_user_text or "").strip()
+        heard = (self.state.last_user_text or "").strip()
+        if heard and (explicit_refusal(heard) or _NO_PROPERTY_OR_SOLD_RE.search(heard)):
+            logger.warning(f"🛑 customer_interested rejected on refusal/already-sold-rented utterance: '{heard}'")
+            return (
+                "REJECTED: The caller refused or stated the property is already sold/rented/leased out. "
+                "Do NOT treat this as interest and do NOT ask property details or callback questions. "
+                "Call `mark_not_interested(caller_words=...)` immediately."
+            )
         heard_tokens = [w.strip(".,?!;:-_।॥") for w in heard.lower().split() if w.strip(".,?!;:-_।॥")]
         _bare_greetings = {"hello", "hi", "hey", "namaste", "हेलो", "हैलो", "नमस्ते"}
         if ("?" in heard) or (heard_tokens and all(tok in _bare_greetings for tok in heard_tokens)):
@@ -1498,7 +1518,7 @@ class RealEstateTools:
         prop_summary = self._build_property_summary()
         self.state.agent_summary = prop_summary or "All property details captured successfully"
         await self._go(RealEstateStep.CLOSING)
-        return "All details captured! Speak the official closing statement now."
+        return "All details captured! Closing message is already being spoken and the call is ending. Do NOT say anything else."
 
     @function_tool
     async def mark_not_interested(self, caller_words: Optional[str] = None) -> str:
@@ -1563,7 +1583,7 @@ class RealEstateTools:
         if not self.state.agent_summary:
             self.state.agent_summary = "Customer not interested in selling or renting property"
         await self._go(RealEstateStep.CLOSING)
-        return "Customer not interested. Speak polite closing and thank them for their time."
+        return "Customer not interested. Closing message is already being spoken and the call is ending. Do NOT say anything else."
 
     @function_tool
     async def schedule_callback(
@@ -1590,7 +1610,7 @@ class RealEstateTools:
         base = f"Callback scheduled for: {slot}"
         self.state.agent_summary = f"{base} | Details: {prop_summary}" if prop_summary else base
         await self._go(RealEstateStep.CLOSING)
-        return f"Callback scheduled for {slot}. Confirm with customer and speak closing."
+        return f"Callback scheduled for {slot}. Closing message is already being spoken and the call is ending. Do NOT say anything else."
 
     @function_tool
     async def book_advisor_handoff(
@@ -1655,7 +1675,7 @@ class RealEstateTools:
         base = f"Advisor handoff booked: {reason}"
         self.state.agent_summary = f"{base} | Details: {prop_summary}" if prop_summary else base
         await self._go(RealEstateStep.CLOSING)
-        return "Senior advisor callback booked. Acknowledge politely and speak closing."
+        return "Senior advisor callback booked. Closing message is already being spoken and the call is ending. Do NOT say anything else."
 
     @function_tool
     async def request_whatsapp_info(
@@ -1669,7 +1689,7 @@ class RealEstateTools:
         base = f"WhatsApp info requested on: {self.state.whatsapp_number}"
         self.state.agent_summary = f"{base} | Details: {prop_summary}" if prop_summary else base
         await self._go(RealEstateStep.CLOSING)
-        return f"WhatsApp info requested for {self.state.whatsapp_number}. Acknowledge and speak closing."
+        return f"WhatsApp info requested for {self.state.whatsapp_number}. Closing message is already being spoken and the call is ending. Do NOT say anything else."
 
     @function_tool
     async def suppress_contact_dnc(
@@ -1690,7 +1710,7 @@ class RealEstateTools:
         self.state.final_disposition = "Do Not Call"
         self.state.agent_summary = f"Customer added to DNC list ({reason or 'Customer requested no further calls'})"
         await self._go(RealEstateStep.CLOSING)
-        return "Customer added to Do Not Call (DNC) list. Apologize sincerely and speak closing."
+        return "Customer added to Do Not Call (DNC) list. Closing message is already being spoken and the call is ending. Do NOT say anything else."
 
     @function_tool
     async def mark_wrong_number(self) -> str:
@@ -1699,7 +1719,7 @@ class RealEstateTools:
         if not self.state.agent_summary:
             self.state.agent_summary = "Wrong number identified by caller"
         await self._go(RealEstateStep.CLOSING)
-        return "Wrong number identified. Apologize politely and conclude."
+        return "Wrong number identified. Closing message is already being spoken and the call is ending. Do NOT say anything else."
 
     async def _delayed_hangup(self, agent_text: Optional[str] = None):
         """Wait for closing speech playout through TTS to the caller phone, then disconnect cleanly."""

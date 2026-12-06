@@ -270,5 +270,47 @@ def test_already_sold_closes_as_not_interested_without_whatsapp_offer():
         assert st.step == S.RealEstateStep.CLOSING
         assert st.whatsapp_offered is False
         assert "WhatsApp" not in res
+        assert "Do NOT say anything else" in res
+
+    asyncio.run(_run())
+
+
+def test_already_leased_or_rented_out_closes_and_blocks_interest():
+    import asyncio
+    from agent.real_estate import state as S, tools as T
+
+    phrases = [
+        "No, lease/rent already done.",
+        "I'm not... it has already been rented out.",
+        "No, no, call is not required because the leasing is already done.",
+        "It is already leased out.",
+    ]
+
+    async def _run():
+        async def _noop(*args, **kwargs):
+            return None
+
+        for phrase in phrases:
+            assert T.explicit_refusal(phrase) is True, phrase
+
+            st = S.RealEstateState()
+            st.initial_property_location = "M3M Skywalk"
+            st.step = S.RealEstateStep.INTRODUCTION
+            st.intro_completed = True
+            st.intro_question_spoken = True
+            st.last_user_text = phrase
+
+            tools = T.RealEstateTools(st, _noop, _noop)
+            bad = await tools.customer_interested(intent="rent")
+            assert bad.startswith("REJECTED:"), f"{phrase}: {bad}"
+            assert st.is_interested is not True
+
+            res = await tools.mark_not_interested(caller_words=phrase)
+            assert st.is_interested is False
+            assert st.final_disposition == "Not Interested"
+            assert st.step == S.RealEstateStep.CLOSING
+            assert st.whatsapp_offered is False
+            assert st.closing_spoken is True
+            assert "Do NOT say anything else" in res
 
     asyncio.run(_run())
