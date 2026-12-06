@@ -13,6 +13,7 @@ import {
 import {
   REAL_ESTATE_CANONICAL_DISPOSITIONS,
   TERMINAL_RE_DISPOSITIONS,
+  RETRIABLE_RE_DISPOSITIONS,
   matchRealEstateDisposition,
   isTerminalRealEstateDisposition,
 } from '../utils/realEstateDispositions.js';
@@ -615,29 +616,26 @@ export class CampaignService {
     const isRealEstate = campaign.pipeline === 'real_estate';
 
     if (isRealEstate) {
-      const terminalList = [
-        ...TERMINAL_RE_DISPOSITIONS,
-        'Hot Intent Confirmed', 'Not Interested', 'Do Not Call', 'Wrong Number',
-        'QUALIFIED', 'NOT_INTERESTED', 'DO_NOT_CALL', 'WRONG_NUMBER'
-      ];
+      const retriableList = [...RETRIABLE_RE_DISPOSITIONS];
 
       const reopenRes = await pool.query(
         `UPDATE real_estate_leads
          SET max_attempts = $1,
              lead_status = CASE
-               WHEN current_disposition = ANY($2::text[]) OR lead_status = ANY($2::text[]) THEN lead_status
-               WHEN total_attempts >= $1 THEN 'FAILED'
-               ELSE 'NEW'
+               WHEN total_attempts = 0 THEN 'NEW'
+               WHEN current_disposition = ANY($2::text[]) AND total_attempts < $1 THEN lead_status
+               WHEN current_disposition = ANY($2::text[]) AND total_attempts >= $1 THEN 'FAILED'
+               ELSE lead_status
              END,
              next_attempt_time = CASE
-               WHEN total_attempts < $1 AND (current_disposition IS NULL OR NOT (current_disposition = ANY($2::text[])))
+               WHEN total_attempts < $1 AND (total_attempts = 0 OR current_disposition = ANY($2::text[]))
                THEN NOW()
-               ELSE next_attempt_time
+               ELSE NULL
              END
          WHERE campaign_id = $3
             OR id IN (SELECT re_lead_id FROM calls WHERE campaign_id = $3)
-         RETURNING id, lead_status, total_attempts`,
-        [attempts, terminalList, campaignId]
+         RETURNING id, lead_status, current_disposition, total_attempts`,
+        [attempts, retriableList, campaignId]
       );
 
       await pool.query(
@@ -648,7 +646,9 @@ export class CampaignService {
       );
 
       const eligibleForRetryCount = reopenRes.rows.filter(
-        (r) => !['NOT_INTERESTED', 'DO_NOT_CALL', 'QUALIFIED'].includes(r.lead_status) && Number(r.total_attempts) < attempts
+        (r) =>
+          Number(r.total_attempts) < attempts &&
+          (Number(r.total_attempts) === 0 || retriableList.includes(r.current_disposition))
       ).length;
 
       await pool.query(
@@ -657,12 +657,13 @@ export class CampaignService {
            SELECT COUNT(*)::int
            FROM real_estate_leads
            WHERE (campaign_id = $1 OR id IN (SELECT re_lead_id FROM calls WHERE campaign_id = $1))
-             AND lead_status NOT IN ('NOT_INTERESTED', 'DO_NOT_CALL', 'QUALIFIED')
+             AND (total_attempts = 0 OR current_disposition = ANY($3::text[]))
+             AND lead_status NOT IN ('NOT_INTERESTED', 'DO_NOT_CALL', 'DNC', 'WRONG_NUMBER', 'QUALIFIED', 'CALLBACK', 'WHATSAPP_REQUESTED')
              AND total_attempts < $2
          ),
          updated_at = NOW()
          WHERE id = $1`,
-        [campaignId, attempts]
+        [campaignId, attempts, retriableList]
       );
 
       const finalCampRes = await pool.query('SELECT * FROM campaigns WHERE id = $1', [campaignId]);
@@ -998,7 +999,11 @@ export class CampaignService {
           const pendingLeads = await pool.query(
             `SELECT * FROM real_estate_leads
              WHERE (campaign_id = $1 OR id IN (SELECT re_lead_id FROM calls WHERE campaign_id = $1))
-               AND lead_status NOT IN ('NOT_INTERESTED', 'DO_NOT_CALL', 'QUALIFIED')
+               AND (
+                 (total_attempts = 0 AND lead_status = 'NEW')
+                 OR current_disposition = ANY($3::text[])
+               )
+               AND lead_status NOT IN ('NOT_INTERESTED', 'DO_NOT_CALL', 'DNC', 'WRONG_NUMBER', 'QUALIFIED', 'CALLBACK', 'WHATSAPP_REQUESTED')
                AND total_attempts < COALESCE(max_attempts, 3)
                AND (next_attempt_time IS NULL OR next_attempt_time <= NOW())
                AND id NOT IN (
@@ -1009,7 +1014,7 @@ export class CampaignService {
                )
              ORDER BY total_attempts ASC, created_at ASC
              LIMIT $2`,
-            [campaignId, availableSlots]
+            [campaignId, availableSlots, RETRIABLE_RE_DISPOSITIONS]
           );
 
           for (const lead of pendingLeads.rows) {
@@ -1141,7 +1146,11 @@ export class CampaignService {
                COUNT(*) FILTER (WHERE next_attempt_time > NOW())::int as future_retry_count
              FROM real_estate_leads
              WHERE (campaign_id = $1 OR id IN (SELECT re_lead_id FROM calls WHERE campaign_id = $1))
-               AND lead_status NOT IN ('NOT_INTERESTED', 'DO_NOT_CALL', 'QUALIFIED')
+               AND (
+                 (total_attempts = 0 AND lead_status = 'NEW')
+                 OR current_disposition = ANY($2::text[])
+               )
+               AND lead_status NOT IN ('NOT_INTERESTED', 'DO_NOT_CALL', 'DNC', 'WRONG_NUMBER', 'QUALIFIED', 'CALLBACK', 'WHATSAPP_REQUESTED')
                AND total_attempts < COALESCE(max_attempts, 3)
                AND id NOT IN (
                  SELECT re_lead_id FROM calls
@@ -1149,7 +1158,7 @@ export class CampaignService {
                    AND created_at > NOW() - INTERVAL '15 minutes'
                    AND re_lead_id IS NOT NULL
                )`,
-            [campaignId]
+            [campaignId, RETRIABLE_RE_DISPOSITIONS]
           );
           readyCount = pendingRes.rows[0]?.ready_count || 0;
           futureRetryCount = pendingRes.rows[0]?.future_retry_count || 0;
