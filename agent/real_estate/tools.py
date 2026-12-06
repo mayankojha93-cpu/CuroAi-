@@ -761,6 +761,42 @@ class RealEstateTools:
 
     # ── Tool Definitions ──────────────────────────────────────────
 
+    _BARE_INTRO_ACKS = {
+        "ok", "okay", "yes", "yeah", "yep", "yup", "ji", "haan", "han", "haanji", "hanji", "hello", "hi", "hey",
+        "alright", "sure", "hmm", "hm", "boliye", "sir", "madam", "mam", "maam", "bhabhi", "bhaiya",
+        "got", "it", "understood", "fine", "right", "correct",
+        "tell", "me", "go", "ahead", "please", "speaking", "batao", "bataiye", "kaho", "kahiye",
+        "sun", "raha", "rahi", "hoon", "hu",
+        "हेलो", "हैलो", "हाँ", "हां", "हाँजी", "हांजी", "जी", "ठीक", "अच्छा", "ओके", "बोलिए", "सर",
+        "बताओ", "बताइए", "कहिए", "सुन", "रहा", "रही", "हूँ",
+    }
+
+    def _reject_if_bare_intro_ack(self, tool_name: str) -> Optional[str]:
+        """Reject premature intent/handoff/callback tool calls when the caller only gave a bare greeting/ack."""
+        heard_tokens = [
+            w.strip(".,?!;:-_।॥")
+            for w in (self.state.last_user_text or "").lower().split()
+            if w.strip(".,?!;:-_।॥")
+        ]
+        if (
+            self.state.step == RealEstateStep.INTRODUCTION
+            and heard_tokens
+            and (len(heard_tokens) <= 4 or not self.state.intro_completed)
+            and all(tok in self._BARE_INTRO_ACKS for tok in heard_tokens)
+        ):
+            logger.warning(f"🛑 {tool_name} rejected on bare ack/greeting: '{self.state.last_user_text}'")
+            if not self.state.intro_completed:
+                return (
+                    "REJECTED: The introduction is NOT completed yet and the caller only said a greeting/acknowledgement. "
+                    "Do NOT end the call, do NOT assume sale or rent, and DO NOT move to the next question yet. "
+                    "Complete the remaining introduction."
+                )
+            return (
+                "REJECTED: The caller only gave a brief greeting/acknowledgement and has NOT said whether they want to sell or rent. "
+                "Do NOT end the call and do NOT assume sale or rent. Ask the Dual-Demand Hook: 'We at My Estate Finder currently have buyers and tenants looking for properties in your area. Just wanted to check, would you be open to selling or renting out your flat if you received a good offer?'"
+            )
+        return None
+
     @function_tool
     async def customer_interested(
         self,
@@ -778,36 +814,9 @@ class RealEstateTools:
                 "Do NOT treat this as interest and do NOT ask property details or callback questions. "
                 "Call `mark_not_interested(caller_words=...)` immediately."
             )
-        heard_tokens = [
-            w.strip(".,?!;:-_।॥")
-            for w in (self.state.last_user_text or "").lower().split()
-            if w.strip(".,?!;:-_।॥")
-        ]
-        _bare_acks = {
-            "ok", "okay", "yes", "yeah", "yep", "yup", "ji", "haan", "han", "haanji", "hanji", "hello", "hi", "hey",
-            "alright", "sure", "hmm", "hm", "boliye", "sir", "madam", "mam", "maam", "bhabhi", "bhaiya",
-            "got", "it", "understood", "fine", "right", "correct",
-            "tell", "me", "go", "ahead", "please", "speaking", "batao", "bataiye", "kaho", "kahiye",
-            "sun", "raha", "rahi", "hoon", "hu",
-            "हेलो", "हैलो", "हाँ", "हां", "हाँजी", "हांजी", "जी", "ठीक", "अच्छा", "ओके", "बोलिए", "सर",
-            "बताओ", "बताइए", "कहिए", "सुन", "रहा", "रही", "हूँ",
-        }
-        if (
-            self.state.step == RealEstateStep.INTRODUCTION
-            and heard_tokens
-            and (len(heard_tokens) <= 4 or not self.state.intro_completed)
-            and all(tok in _bare_acks for tok in heard_tokens)
-        ):
-            logger.warning(f"🛑 customer_interested rejected on bare ack/greeting: '{self.state.last_user_text}'")
-            if not self.state.intro_completed:
-                return (
-                    "REJECTED: The introduction is NOT completed yet and the caller only said a greeting/acknowledgement. "
-                    "Do NOT assume sale or rent and DO NOT move to the next question yet. Complete the remaining introduction."
-                )
-            return (
-                "REJECTED: The caller only gave a brief greeting/acknowledgement and has NOT said whether they want to sell or rent. "
-                "Do NOT assume sale or rent. Ask the Dual-Demand Hook: 'We at My Estate Finder currently have buyers and tenants looking for properties in your area. Just wanted to check, would you be open to selling or renting out your flat if you received a good offer?'"
-            )
+        bare_rejection = self._reject_if_bare_intro_ack("customer_interested")
+        if bare_rejection:
+            return bare_rejection
         context_speech = self.state.get_recent_speech_context(max_turns=3)
         spoken_intent = classify_intent(context_speech)
         if (
@@ -1593,6 +1602,9 @@ class RealEstateTools:
     ) -> str:
         """Call ONLY when the customer explicitly asks to be called back later OR specifies a preferred day/time slot (e.g. 'call me at 5 PM', 'tomorrow morning', 'baad mein call karo').
         NEVER call this if the caller only asked 'who is this / where are you calling from', sounded annoyed at timing without requesting a callback, or was unclear/muffled."""
+        bare_rejection = self._reject_if_bare_intro_ack("schedule_callback")
+        if bare_rejection:
+            return bare_rejection
         heard = (self.state.last_user_text or "").strip()
         if "?" in heard and not any(
             w in heard.lower()
@@ -1619,6 +1631,9 @@ class RealEstateTools:
         preferred_time: Optional[str] = None,
     ) -> str:
         """Call ONLY when customer sounds impatient, explicitly asks to speak to a human advisor right now, or refuses to answer more questions."""
+        bare_rejection = self._reject_if_bare_intro_ack("book_advisor_handoff")
+        if bare_rejection:
+            return bare_rejection
         self.state.impatient_detected = "impatient" in reason.lower()
         is_pricing = bool(re.search(r"price|pricing|valuation|rate|market|cost", reason or "", re.I))
         if is_pricing:
