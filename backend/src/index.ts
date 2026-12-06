@@ -80,9 +80,9 @@ app.use(
 );
 
 // Body parsers for all other endpoints
-app.use(express.json({ limit: '10mb' }));
-app.use(express.urlencoded({ extended: true }));
-app.use(express.text({ type: ['text/csv', 'text/plain'], limit: '10mb' }));
+app.use(express.json({ limit: '50mb' }));
+app.use(express.urlencoded({ extended: true, limit: '50mb' }));
+app.use(express.text({ type: ['text/csv', 'text/plain'], limit: '50mb' }));
 
 // Register routes
 app.use(healthRouter);

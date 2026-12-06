@@ -295,6 +295,183 @@ export class CampaignService {
   }
 
   /**
+   * Batch-upsert campaign contacts into customers, real_estate_leads (if applicable), and clear non-DNC suppressions.
+   * Uses 500-row chunks via jsonb_to_recordset so 16,000+ contact uploads finish in ~1-2s instead of 48,000 round-trips.
+   */
+  private async upsertCampaignContactsBatch(params: {
+    campaignId: string;
+    campaignName?: string | null;
+    pipeline: string;
+    retryAttempts: number;
+    custLang: string;
+    contacts: Array<Record<string, any>>;
+    preserveSameCampaignAttempts: boolean;
+  }): Promise<number> {
+    const { campaignId, campaignName, pipeline, retryAttempts, custLang, contacts, preserveSameCampaignAttempts } = params;
+    const dedupMap = new Map<string, Record<string, any>>();
+    for (const item of contacts) {
+      if (item?.phone && !dedupMap.has(item.phone)) {
+        dedupMap.set(item.phone, item);
+      }
+    }
+    const deduped = Array.from(dedupMap.values());
+    if (deduped.length === 0) return 0;
+
+    const productName = pipeline === 'real_estate' ? 'My Estate Finder' : 'Airtel IP TV';
+    const notesText = `Imported into Real Estate Campaign: ${campaignName || 'Property Intake'}`;
+    const CHUNK_SIZE = 500;
+    let processedCount = 0;
+
+    for (let i = 0; i < deduped.length; i += CHUNK_SIZE) {
+      const chunk = deduped.slice(i, i + CHUNK_SIZE);
+      const rowsPayload = chunk.map((item) => {
+        const email = item.cust_email || item.email || null;
+        const altPhones = Array.isArray(item.alternate_phones) && item.alternate_phones.length > 0
+          ? item.alternate_phones
+          : (item.alternate_phone ? [item.alternate_phone] : null);
+        const primaryAlt = item.alternate_phone || (altPhones && altPhones[0]) || null;
+        const name = item.name && String(item.name).trim() ? String(item.name).trim() : `Contact ${item.phone.slice(-4)}`;
+        const address = resolveContactAddress(item) || 'Address On Record';
+        const custId = item.customer_identifier || null;
+        const rawCategory = (item.category || '').trim();
+        let category: string | null = null;
+        if (rawCategory) {
+          const low = rawCategory.toLowerCase();
+          category = low.includes('comm') ? 'commercial' : (low.includes('res') ? 'residential' : rawCategory.slice(0, 32));
+        }
+
+        return {
+          name,
+          phone: item.phone,
+          address,
+          re_location: address === 'Address On Record' ? null : address,
+          language: custLang,
+          max_attempts: retryAttempts,
+          campaign_id: campaignId,
+          subs_del_no: item.subs_del_no || null,
+          cust_email: email,
+          customer_identifier: custId,
+          service_end_date: normalizeDate(item.service_end_date) || null,
+          r_date: normalizeDate(item.r_date) || null,
+          alternate_phones: altPhones,
+          alternate_phone: primaryAlt,
+          account_no: item.account_no || custId || null,
+          pincode: item.pincode || extractPincode(address) || null,
+          zone: item.zone || null,
+          town_flag: item.town_flag || null,
+          service_city: item.service_city || null,
+          disconnection_reason: item.disconnection_reason || null,
+          circle_new: item.circle_new || null,
+          circle_new20: item.circle_new20 || null,
+          allocated_to: item.allocated_to || null,
+          check_status: item.check_status || item.check || null,
+          product_name: productName,
+          category,
+          notes: notesText,
+        };
+      });
+
+      const payloadJson = JSON.stringify(rowsPayload);
+      const custRes = await pool.query(
+        `INSERT INTO customers (
+           name, phone, address, language, total_attempts, max_attempts, next_attempt_time, campaign_id,
+           subs_del_no, cust_email, customer_identifier, service_end_date, r_date, alternate_phones, alternate_phone,
+           account_no, pincode, zone, town_flag, service_city, disconnection_reason, circle_new, circle_new20, allocated_to, check_status, product_name, category
+         )
+         SELECT
+           x.name, x.phone, x.address, x.language, 0, x.max_attempts, NOW(), x.campaign_id::uuid,
+           x.subs_del_no, x.cust_email, x.customer_identifier,
+           NULLIF(x.service_end_date, '')::date, NULLIF(x.r_date, '')::date,
+           CASE WHEN x.alternate_phones IS NOT NULL THEN ARRAY(SELECT jsonb_array_elements_text(x.alternate_phones)) ELSE NULL END,
+           x.alternate_phone, x.account_no, x.pincode, x.zone, x.town_flag, x.service_city,
+           x.disconnection_reason, x.circle_new, x.circle_new20, x.allocated_to, x.check_status, x.product_name, x.category
+         FROM jsonb_to_recordset($1::jsonb) AS x(
+           name text, phone text, address text, language text, max_attempts int, campaign_id text,
+           subs_del_no text, cust_email text, customer_identifier text, service_end_date text, r_date text,
+           alternate_phones jsonb, alternate_phone text, account_no text, pincode text, zone text,
+           town_flag text, service_city text, disconnection_reason text, circle_new text, circle_new20 text,
+           allocated_to text, check_status text, product_name text, category text
+         )
+         ON CONFLICT (phone)
+         DO UPDATE SET
+           campaign_id = EXCLUDED.campaign_id,
+           max_attempts = EXCLUDED.max_attempts,
+           total_attempts = ${preserveSameCampaignAttempts ? 'CASE WHEN customers.campaign_id = EXCLUDED.campaign_id THEN customers.total_attempts ELSE 0 END' : '0'},
+           is_closed = ${preserveSameCampaignAttempts ? 'CASE WHEN customers.campaign_id = EXCLUDED.campaign_id THEN customers.is_closed ELSE FALSE END' : 'FALSE'},
+           current_disposition = ${preserveSameCampaignAttempts ? "CASE WHEN customers.campaign_id = EXCLUDED.campaign_id THEN customers.current_disposition ELSE 'Pending Outreach' END" : "'Pending Outreach'"},
+           next_attempt_time = ${preserveSameCampaignAttempts ? 'CASE WHEN customers.campaign_id = EXCLUDED.campaign_id THEN customers.next_attempt_time ELSE NOW() END' : 'NOW()'},
+           name = CASE WHEN EXCLUDED.name != 'Airtel Subscriber' AND EXCLUDED.name NOT LIKE 'Contact %' THEN EXCLUDED.name ELSE customers.name END,
+           address = CASE WHEN EXCLUDED.address != 'Address On Record' AND EXCLUDED.address != 'Location Not Specified' THEN EXCLUDED.address ELSE customers.address END,
+           category = COALESCE(EXCLUDED.category, customers.category),
+           subs_del_no = COALESCE(EXCLUDED.subs_del_no, customers.subs_del_no),
+           cust_email = COALESCE(EXCLUDED.cust_email, customers.cust_email),
+           customer_identifier = COALESCE(EXCLUDED.customer_identifier, customers.customer_identifier),
+           service_end_date = COALESCE(EXCLUDED.service_end_date, customers.service_end_date),
+           r_date = COALESCE(EXCLUDED.r_date, customers.r_date),
+           alternate_phones = COALESCE(EXCLUDED.alternate_phones, customers.alternate_phones),
+           alternate_phone = COALESCE(EXCLUDED.alternate_phone, customers.alternate_phone),
+           account_no = COALESCE(EXCLUDED.account_no, customers.account_no),
+           pincode = COALESCE(EXCLUDED.pincode, customers.pincode),
+           zone = COALESCE(EXCLUDED.zone, customers.zone),
+           town_flag = COALESCE(EXCLUDED.town_flag, customers.town_flag),
+           service_city = COALESCE(EXCLUDED.service_city, customers.service_city),
+           disconnection_reason = COALESCE(EXCLUDED.disconnection_reason, customers.disconnection_reason),
+           circle_new = COALESCE(EXCLUDED.circle_new, customers.circle_new),
+           circle_new20 = COALESCE(EXCLUDED.circle_new20, customers.circle_new20),
+           allocated_to = COALESCE(EXCLUDED.allocated_to, customers.allocated_to),
+           check_status = COALESCE(EXCLUDED.check_status, customers.check_status),
+           product_name = COALESCE(EXCLUDED.product_name, customers.product_name)`,
+        [payloadJson]
+      );
+      processedCount += custRes.rowCount || chunk.length;
+
+      if (pipeline === 'real_estate') {
+        await pool.query(
+          `INSERT INTO real_estate_leads (
+             id, campaign_id, owner_name, phone, alternate_phone, email, preferred_language,
+             lead_status, current_disposition, total_attempts, max_attempts, next_attempt_time,
+             property_location, category, notes
+           )
+           SELECT
+             gen_random_uuid(), x.campaign_id::uuid, x.name, x.phone, x.alternate_phone, x.cust_email, x.language,
+             'NEW', 'Pending Outreach', 0, x.max_attempts, NOW(),
+             x.re_location, x.category, x.notes
+           FROM jsonb_to_recordset($1::jsonb) AS x(
+             campaign_id text, name text, phone text, alternate_phone text, cust_email text,
+             language text, max_attempts int, re_location text, category text, notes text
+           )
+           ON CONFLICT (phone)
+           DO UPDATE SET
+             campaign_id = EXCLUDED.campaign_id,
+             owner_name = CASE WHEN EXCLUDED.owner_name IS NOT NULL AND TRIM(EXCLUDED.owner_name) != '' AND EXCLUDED.owner_name != 'Airtel Subscriber' AND EXCLUDED.owner_name NOT LIKE 'Contact %' THEN EXCLUDED.owner_name ELSE real_estate_leads.owner_name END,
+             property_location = CASE WHEN EXCLUDED.property_location IS NOT NULL AND TRIM(EXCLUDED.property_location) != '' AND EXCLUDED.property_location NOT IN ('Location Not Specified', 'Address On Record') THEN EXCLUDED.property_location ELSE real_estate_leads.property_location END,
+             category = COALESCE(EXCLUDED.category, real_estate_leads.category),
+             preferred_language = EXCLUDED.preferred_language,
+             max_attempts = EXCLUDED.max_attempts,
+             email = COALESCE(EXCLUDED.email, real_estate_leads.email),
+             alternate_phone = COALESCE(EXCLUDED.alternate_phone, real_estate_leads.alternate_phone),
+             total_attempts = ${preserveSameCampaignAttempts ? 'CASE WHEN real_estate_leads.campaign_id = EXCLUDED.campaign_id THEN real_estate_leads.total_attempts ELSE 0 END' : '0'},
+             lead_status = ${preserveSameCampaignAttempts ? "CASE WHEN real_estate_leads.campaign_id = EXCLUDED.campaign_id THEN real_estate_leads.lead_status ELSE 'NEW' END" : "'NEW'"},
+             current_disposition = ${preserveSameCampaignAttempts ? "CASE WHEN real_estate_leads.campaign_id = EXCLUDED.campaign_id THEN real_estate_leads.current_disposition ELSE 'Pending Outreach' END" : "'Pending Outreach'"},
+             next_attempt_time = ${preserveSameCampaignAttempts ? 'CASE WHEN real_estate_leads.campaign_id = EXCLUDED.campaign_id THEN real_estate_leads.next_attempt_time ELSE NOW() END' : 'NOW()'},
+             updated_at = NOW()`,
+          [payloadJson]
+        );
+      }
+
+      const phones = chunk.map((item) => item.phone);
+      await pool.query(
+        `DELETE FROM suppressed_contacts
+         WHERE phone = ANY($1::text[])
+           AND LOWER(COALESCE(reason, '')) NOT IN ('dnc', 'do not call', 'do_not_call')`,
+        [phones]
+      );
+    }
+
+    return processedCount;
+  }
+
+  /**
    * Create a new campaign with optional contacts deduplication and customer import
    */
   async createCampaign(data: {
@@ -401,155 +578,18 @@ export class CampaignService {
     ]);
     const campaign = res.rows[0];
 
-    // Insert deduplicated contacts linked to this campaign with full CSV metadata
+    // Insert deduplicated contacts linked to this campaign with full CSV metadata (batched in 500-row chunks)
     if (uniqueContacts.length > 0) {
       const custLang = data.language ? data.language.slice(0, 2).toLowerCase() : (campaignPipeline === 'real_estate' ? 'en' : 'hi');
-      for (const item of uniqueContacts) {
-        try {
-          const normServiceEnd = normalizeDate(item.service_end_date);
-          const normRDate = normalizeDate(item.r_date);
-          const email = item.cust_email || item.email || null;
-          const altPhones = Array.isArray(item.alternate_phones) && item.alternate_phones.length > 0
-            ? item.alternate_phones
-            : (item.alternate_phone ? [item.alternate_phone] : null);
-          const primaryAlt = item.alternate_phone || (altPhones && altPhones[0]) || null;
-          const name = item.name && item.name.trim() ? item.name.trim() : `Contact ${item.phone.slice(-4)}`;
-          const address = resolveContactAddress(item) || 'Address On Record';
-          const custId = item.customer_identifier || null;
-          const subsDel = item.subs_del_no || null;
-          const accountNo = item.account_no || custId || null;
-          const pincode = item.pincode || extractPincode(address) || null;
-          const zone = item.zone || null;
-          const townFlag = item.town_flag || null;
-          const serviceCity = item.service_city || null;
-          const disconnectionReason = item.disconnection_reason || null;
-          const circleNew = item.circle_new || null;
-          const circleNew20 = item.circle_new20 || null;
-          const allocatedTo = item.allocated_to || null;
-          const checkStatus = item.check_status || item.check || null;
-
-          const rawCategory = (item.category || '').trim();
-          let category: string | null = null;
-          if (rawCategory) {
-            const low = rawCategory.toLowerCase();
-            category = low.includes('comm') ? 'commercial' : (low.includes('res') ? 'residential' : rawCategory.slice(0, 32));
-          }
-
-          const productName = campaignPipeline === 'real_estate' ? 'My Estate Finder' : 'Airtel IP TV';
-          await pool.query(
-            `INSERT INTO customers (
-               name, phone, address, language, total_attempts, max_attempts, next_attempt_time, campaign_id,
-               subs_del_no, cust_email, customer_identifier, service_end_date, r_date, alternate_phones, alternate_phone,
-               account_no, pincode, zone, town_flag, service_city, disconnection_reason, circle_new, circle_new20, allocated_to, check_status, product_name, category
-             )
-             VALUES ($1, $2, $3, $4, 0, $5, NOW(), $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25)
-             ON CONFLICT (phone)
-             DO UPDATE SET
-               campaign_id = EXCLUDED.campaign_id,
-               max_attempts = EXCLUDED.max_attempts,
-               total_attempts = 0,
-               is_closed = FALSE,
-               current_disposition = 'Pending Outreach',
-               next_attempt_time = NOW(),
-               name = CASE WHEN EXCLUDED.name != 'Airtel Subscriber' AND EXCLUDED.name NOT LIKE 'Contact %' THEN EXCLUDED.name ELSE customers.name END,
-               address = CASE WHEN EXCLUDED.address != 'Address On Record' THEN EXCLUDED.address ELSE customers.address END,
-               category = COALESCE(EXCLUDED.category, customers.category),
-               subs_del_no = COALESCE(EXCLUDED.subs_del_no, customers.subs_del_no),
-               cust_email = COALESCE(EXCLUDED.cust_email, customers.cust_email),
-               customer_identifier = COALESCE(EXCLUDED.customer_identifier, customers.customer_identifier),
-               service_end_date = COALESCE(EXCLUDED.service_end_date, customers.service_end_date),
-               r_date = COALESCE(EXCLUDED.r_date, customers.r_date),
-               alternate_phones = COALESCE(EXCLUDED.alternate_phones, customers.alternate_phones),
-               alternate_phone = COALESCE(EXCLUDED.alternate_phone, customers.alternate_phone),
-               account_no = COALESCE(EXCLUDED.account_no, customers.account_no),
-               pincode = COALESCE(EXCLUDED.pincode, customers.pincode),
-               zone = COALESCE(EXCLUDED.zone, customers.zone),
-               town_flag = COALESCE(EXCLUDED.town_flag, customers.town_flag),
-               service_city = COALESCE(EXCLUDED.service_city, customers.service_city),
-               disconnection_reason = COALESCE(EXCLUDED.disconnection_reason, customers.disconnection_reason),
-               circle_new = COALESCE(EXCLUDED.circle_new, customers.circle_new),
-               circle_new20 = COALESCE(EXCLUDED.circle_new20, customers.circle_new20),
-               allocated_to = COALESCE(EXCLUDED.allocated_to, customers.allocated_to),
-               check_status = COALESCE(EXCLUDED.check_status, customers.check_status),
-               product_name = COALESCE(EXCLUDED.product_name, customers.product_name)`,
-            [
-              name,
-              item.phone,
-              address,
-              custLang,
-              retryAttempts,
-              campaign.id,
-              subsDel,
-              email,
-              custId,
-              normServiceEnd,
-              normRDate,
-              altPhones,
-              primaryAlt,
-              accountNo,
-              pincode,
-              zone,
-              townFlag,
-              serviceCity,
-              disconnectionReason,
-              circleNew,
-              circleNew20,
-              allocatedTo,
-              checkStatus,
-              productName,
-              category,
-            ]
-          );
-
-          if (campaignPipeline === 'real_estate') {
-            await pool.query(
-              `INSERT INTO real_estate_leads (
-                 id, campaign_id, owner_name, phone, alternate_phone, email, preferred_language,
-                 lead_status, current_disposition, total_attempts, max_attempts, next_attempt_time,
-                 property_location, category, notes
-               )
-               VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, 'NEW', 'Pending Outreach', 0, $7, NOW(), $8, $9, $10)
-               ON CONFLICT (phone)
-               DO UPDATE SET
-                 campaign_id = EXCLUDED.campaign_id,
-                 owner_name = CASE WHEN EXCLUDED.owner_name IS NOT NULL AND TRIM(EXCLUDED.owner_name) != '' AND EXCLUDED.owner_name != 'Airtel Subscriber' AND EXCLUDED.owner_name NOT LIKE 'Contact %' THEN EXCLUDED.owner_name ELSE real_estate_leads.owner_name END,
-                 property_location = CASE WHEN EXCLUDED.property_location IS NOT NULL AND TRIM(EXCLUDED.property_location) != '' AND EXCLUDED.property_location NOT IN ('Location Not Specified', 'Address On Record') THEN EXCLUDED.property_location ELSE real_estate_leads.property_location END,
-                 category = COALESCE(EXCLUDED.category, real_estate_leads.category),
-                 preferred_language = EXCLUDED.preferred_language,
-                 max_attempts = EXCLUDED.max_attempts,
-                 email = COALESCE(EXCLUDED.email, real_estate_leads.email),
-                 alternate_phone = COALESCE(EXCLUDED.alternate_phone, real_estate_leads.alternate_phone),
-                 total_attempts = 0,
-                 lead_status = 'NEW',
-                 current_disposition = 'Pending Outreach',
-                 next_attempt_time = NOW(),
-                 updated_at = NOW()`,
-              [
-                campaign.id,
-                name,
-                item.phone,
-                primaryAlt,
-                email,
-                custLang,
-                retryAttempts,
-                address === 'Address On Record' ? null : address,
-                category,
-                `Imported into Real Estate Campaign: ${campaign.name || 'Property Intake'}`,
-              ]
-            );
-          }
-
-          // Clear any stale non-DNC suppression (such as past wrong numbers) for contacts imported into this campaign
-          await pool.query(
-            `DELETE FROM suppressed_contacts 
-             WHERE phone = $1 
-               AND LOWER(COALESCE(reason, '')) NOT IN ('dnc', 'do not call', 'do_not_call')`,
-            [item.phone]
-          );
-        } catch (err) {
-          logger.warn({ phone: item.phone, err }, 'Failed to insert customer lead for campaign');
-        }
-      }
+      await this.upsertCampaignContactsBatch({
+        campaignId: campaign.id,
+        campaignName: campaign.name,
+        pipeline: campaignPipeline,
+        retryAttempts,
+        custLang,
+        contacts: uniqueContacts,
+        preserveSameCampaignAttempts: false,
+      });
     }
 
     logger.info({ campaignId: campaign.id, name: data.name, contactsCount: totalContacts }, 'Created new voice campaign');
@@ -813,13 +853,158 @@ export class CampaignService {
   }
 
   /**
-   * Get all target audience contacts for a campaign with their attempts, latest call status, duration, disposition, and timestamp
+   * Compute per-attempt progress and retry eligibility in SQL across all contacts in a campaign (even 16k+ rows).
    */
-  async getCampaignContacts(campaignId: string): Promise<any[]> {
+  async getCampaignAttemptStats(campaignId: string): Promise<{
+    maxAttempts: number;
+    retryDelayMinutes: number;
+    totalContacts: number;
+    leadsWithAttemptsLeft: number;
+    leadsExhausted: number;
+    leadsCompleted: number;
+    hasAttemptsAvailable: boolean;
+    attempt0: number;
+    attempt1: number;
+    attempt2: number;
+    attempt3Plus: number;
+    eligibleForRetry: number;
+    attemptRounds: Array<{ round: number; label: string; called: number; remaining: number; total: number; pct: number }>;
+  }> {
     const campaign = await this.getCampaign(campaignId);
+    const maxAtt = Math.max(1, campaign?.retry_attempts || 3);
+    const retryDelayMinutes = campaign?.retry_delay_minutes || 180;
     const isRealEstate = campaign?.pipeline === 'real_estate';
 
+    let rows: Array<{ att: number; is_completed: boolean; cnt: number }> = [];
     if (isRealEstate) {
+      const reStats = await pool.query(
+        `SELECT
+           COALESCE(rl.total_attempts, 0)::int AS att,
+           (rl.lead_status IN ('QUALIFIED', 'NOT_INTERESTED', 'DO_NOT_CALL', 'WRONG_NUMBER', 'CALLBACK', 'WHATSAPP_REQUESTED')) AS is_completed,
+           COUNT(*)::int AS cnt
+         FROM real_estate_leads rl
+         WHERE rl.campaign_id = $1
+            OR rl.id IN (SELECT DISTINCT re_lead_id FROM calls WHERE campaign_id = $1 AND re_lead_id IS NOT NULL)
+         GROUP BY COALESCE(rl.total_attempts, 0), is_completed`,
+        [campaignId]
+      );
+      rows = reStats.rows;
+    }
+
+    if (rows.length === 0) {
+      const custStats = await pool.query(
+        `SELECT
+           COALESCE(cu.total_attempts, 0)::int AS att,
+           (COALESCE(cu.is_closed, FALSE) AND COALESCE(cu.total_attempts, 0) < $2) AS is_completed,
+           COUNT(*)::int AS cnt
+         FROM customers cu
+         WHERE cu.campaign_id = $1
+            OR cu.id IN (SELECT DISTINCT customer_id FROM calls WHERE campaign_id = $1 AND customer_id IS NOT NULL)
+         GROUP BY COALESCE(cu.total_attempts, 0), is_completed`,
+        [campaignId, maxAtt]
+      );
+      rows = custStats.rows;
+    }
+
+    let totalContacts = 0;
+    let leadsWithAttemptsLeft = 0;
+    let leadsExhausted = 0;
+    let leadsCompleted = 0;
+    let attempt0 = 0;
+    let attempt1 = 0;
+    let attempt2 = 0;
+    let attempt3Plus = 0;
+    let eligibleForRetry = 0;
+
+    for (const r of rows) {
+      const att = Number(r.att) || 0;
+      const cnt = Number(r.cnt) || 0;
+      const isCompleted = Boolean(r.is_completed);
+      totalContacts += cnt;
+      if (att === 0) attempt0 += cnt;
+      else if (att === 1) attempt1 += cnt;
+      else if (att === 2) attempt2 += cnt;
+      else attempt3Plus += cnt;
+
+      if (isCompleted) {
+        leadsCompleted += cnt;
+      } else if (att >= maxAtt) {
+        leadsExhausted += cnt;
+      } else {
+        leadsWithAttemptsLeft += cnt;
+        if (att > 0) eligibleForRetry += cnt;
+      }
+    }
+
+    const attemptRounds = Array.from({ length: maxAtt }, (_, idx) => {
+      const round = idx + 1;
+      const ordinal = round === 1 ? '1st' : round === 2 ? '2nd' : round === 3 ? '3rd' : `${round}th`;
+      let called = 0;
+      let remaining = 0;
+      for (const r of rows) {
+        const att = Number(r.att) || 0;
+        const cnt = Number(r.cnt) || 0;
+        const isCompleted = Boolean(r.is_completed);
+        if (att >= round) {
+          called += cnt;
+        } else if (round === 1 && att === 0) {
+          remaining += cnt;
+        } else if (round > 1 && att === round - 1 && !isCompleted) {
+          remaining += cnt;
+        }
+      }
+      const total = called + remaining;
+      const pct = total > 0 ? Math.round((called / total) * 100) : 0;
+      return { round, label: `${ordinal} Attempt`, called, remaining, total, pct };
+    });
+
+    const hasAttemptsAvailable = leadsWithAttemptsLeft > 0 || campaign?.status !== 'COMPLETED';
+
+    return {
+      maxAttempts: maxAtt,
+      retryDelayMinutes,
+      totalContacts,
+      leadsWithAttemptsLeft,
+      leadsExhausted,
+      leadsCompleted,
+      hasAttemptsAvailable,
+      attempt0,
+      attempt1,
+      attempt2,
+      attempt3Plus,
+      eligibleForRetry,
+      attemptRounds,
+    };
+  }
+
+  /**
+   * Get target audience contacts for a campaign (supports optional limit/offset/search for large 16k+ campaigns)
+   */
+  async getCampaignContacts(
+    campaignId: string,
+    options?: { limit?: number; offset?: number; search?: string }
+  ): Promise<{ contacts: any[]; total: number }> {
+    const campaign = await this.getCampaign(campaignId);
+    const isRealEstate = campaign?.pipeline === 'real_estate';
+    const limit = options?.limit && options.limit > 0 ? Math.min(options.limit, 2000) : null;
+    const offset = options?.offset && options.offset >= 0 ? options.offset : 0;
+    const search = options?.search?.trim() ? `%${options.search.trim()}%` : null;
+
+    if (isRealEstate) {
+      const params: any[] = [campaignId];
+      let searchClause = '';
+      if (search) {
+        params.push(search);
+        searchClause = ` AND (COALESCE(rl.owner_name, '') ILIKE $2 OR COALESCE(rl.phone, '') ILIKE $2 OR COALESCE(rl.property_location, '') ILIKE $2)`;
+      }
+      let limitClause = '';
+      if (limit !== null) {
+        params.push(limit, offset);
+        const limIdx = params.length - 1;
+        const offIdx = params.length;
+        limitClause = ` LIMIT $${limIdx} OFFSET $${offIdx}`;
+      }
+
       const reQuery = `
         SELECT 
           rl.id as contact_id,
@@ -830,7 +1015,7 @@ export class CampaignService {
           rl.category as category,
           rl.email,
           COALESCE(rl.preferred_language, 'en') as language,
-          COALESCE(call_counts.count, 0)::INT as attempts,
+          COALESCE(rl.total_attempts, call_counts.count, 0)::INT as attempts,
           COALESCE(rl.max_attempts, 3)::INT as max_attempts,
           COALESCE(latest_call.final_disposition, 'Pending Outreach') as current_disposition,
           rl.created_at as contact_created_at,
@@ -840,7 +1025,8 @@ export class CampaignService {
           latest_call.created_at as last_called_at,
           latest_call.recording_url,
           latest_call.final_disposition,
-          latest_call.call_outcome
+          latest_call.call_outcome,
+          COUNT(*) OVER()::INT as total_count
         FROM real_estate_leads rl
         LEFT JOIN LATERAL (
           SELECT COUNT(*)::INT as count 
@@ -862,13 +1048,16 @@ export class CampaignService {
           ORDER BY c.created_at DESC
           LIMIT 1
         ) latest_call ON true
-        WHERE rl.campaign_id = $1
-           OR rl.id IN (SELECT DISTINCT re_lead_id FROM calls WHERE campaign_id = $1 AND re_lead_id IS NOT NULL)
-        ORDER BY COALESCE(latest_call.created_at, rl.created_at) DESC
+        WHERE (
+          rl.campaign_id = $1
+          OR rl.id IN (SELECT DISTINCT re_lead_id FROM calls WHERE campaign_id = $1 AND re_lead_id IS NOT NULL)
+        )${searchClause}
+        ORDER BY COALESCE(latest_call.created_at, rl.created_at) DESC${limitClause}
       `;
-      const reRes = await pool.query(reQuery, [campaignId]);
-      if (reRes.rows.length > 0) {
-        return reRes.rows.map((row: any) => ({
+      const reRes = await pool.query(reQuery, params);
+      if (reRes.rows.length > 0 || search) {
+        const total = reRes.rows[0]?.total_count ?? 0;
+        const contacts = reRes.rows.map((row: any) => ({
           ...row,
           final_disposition: row.last_call_id && row.final_disposition
             ? matchRealEstateDisposition(row.final_disposition, row.duration_seconds, row.call_status, null, row.call_outcome)
@@ -877,7 +1066,22 @@ export class CampaignService {
             ? matchRealEstateDisposition(row.final_disposition || row.current_disposition, row.duration_seconds, row.call_status, null, row.call_outcome)
             : 'Pending Outreach',
         }));
+        return { contacts, total };
       }
+    }
+
+    const params: any[] = [campaignId];
+    let searchClause = '';
+    if (search) {
+      params.push(search);
+      searchClause = ` AND (COALESCE(cu.name, '') ILIKE $2 OR COALESCE(cu.phone, '') ILIKE $2 OR COALESCE(cu.subs_del_no, '') ILIKE $2)`;
+    }
+    let limitClause = '';
+    if (limit !== null) {
+      params.push(limit, offset);
+      const limIdx = params.length - 1;
+      const offIdx = params.length;
+      limitClause = ` LIMIT $${limIdx} OFFSET $${offIdx}`;
     }
 
     const query = `
@@ -887,7 +1091,7 @@ export class CampaignService {
         cu.phone as contact_phone,
         cu.subs_del_no as contact_ref,
         cu.language,
-        COALESCE(call_counts.count, 0)::INT as attempts,
+        COALESCE(cu.total_attempts, call_counts.count, 0)::INT as attempts,
         cu.max_attempts,
         COALESCE(latest_call.final_disposition, 'Pending Outreach') as current_disposition,
         cu.created_at as contact_created_at,
@@ -897,7 +1101,8 @@ export class CampaignService {
         latest_call.created_at as last_called_at,
         latest_call.recording_url,
         latest_call.final_disposition,
-        latest_call.call_outcome
+        latest_call.call_outcome,
+        COUNT(*) OVER()::INT as total_count
       FROM customers cu
       LEFT JOIN LATERAL (
         SELECT COUNT(*)::INT as count 
@@ -919,12 +1124,15 @@ export class CampaignService {
         ORDER BY c.created_at DESC
         LIMIT 1
       ) latest_call ON true
-      WHERE cu.campaign_id = $1 
-         OR cu.id IN (SELECT customer_id FROM calls WHERE campaign_id = $1)
-      ORDER BY COALESCE(latest_call.created_at, cu.created_at) DESC
+      WHERE (
+        cu.campaign_id = $1 
+        OR cu.id IN (SELECT customer_id FROM calls WHERE campaign_id = $1)
+      )${searchClause}
+      ORDER BY COALESCE(latest_call.created_at, cu.created_at) DESC${limitClause}
     `;
-    const res = await pool.query(query, [campaignId]);
-    return res.rows.map((row: any) => ({
+    const res = await pool.query(query, params);
+    const total = res.rows[0]?.total_count ?? 0;
+    const contacts = res.rows.map((row: any) => ({
       ...row,
       final_disposition: row.last_call_id && row.final_disposition
         ? (isRealEstate
@@ -937,6 +1145,7 @@ export class CampaignService {
             : matchCanonicalDisposition(row.final_disposition || row.current_disposition, row.duration_seconds, row.call_status))
         : 'Pending Outreach',
     }));
+    return { contacts, total };
   }
 
   /**
@@ -1245,150 +1454,15 @@ export class CampaignService {
 
     const retryAttempts = campaign.retry_attempts || 3;
     const custLang = campaign.language ? campaign.language.slice(0, 2).toLowerCase() : (campaign.pipeline === 'real_estate' ? 'en' : 'hi');
-    let addedCount = 0;
-
-    for (const entry of validContacts) {
-      try {
-        const normServiceEnd = normalizeDate(entry.service_end_date);
-        const normRDate = normalizeDate(entry.r_date);
-        const email = entry.cust_email || entry.email || null;
-        const altPhones = Array.isArray(entry.alternate_phones) && entry.alternate_phones.length > 0
-          ? entry.alternate_phones
-          : (entry.alternate_phone ? [entry.alternate_phone] : null);
-        const primaryAlt = entry.alternate_phone || (altPhones && altPhones[0]) || null;
-        const name = entry.name && entry.name.trim() ? entry.name.trim() : `Contact ${entry.phone.slice(-4)}`;
-        const address = resolveContactAddress(entry) || 'Address On Record';
-        const custId = entry.customer_identifier || null;
-        const subsDel = entry.subs_del_no || null;
-        const accountNo = entry.account_no || custId || null;
-        const pincode = entry.pincode || extractPincode(address) || null;
-        const zone = entry.zone || null;
-        const townFlag = entry.town_flag || null;
-        const serviceCity = entry.service_city || null;
-        const disconnectionReason = entry.disconnection_reason || null;
-        const circleNew = entry.circle_new || null;
-        const circleNew20 = entry.circle_new20 || null;
-        const allocatedTo = entry.allocated_to || null;
-        const checkStatus = entry.check_status || entry.check || null;
-
-        const rawCategory = (entry.category || '').trim();
-        let category: string | null = null;
-        if (rawCategory) {
-          const low = rawCategory.toLowerCase();
-          category = low.includes('comm') ? 'commercial' : (low.includes('res') ? 'residential' : rawCategory.slice(0, 32));
-        }
-
-        const productName = campaign.pipeline === 'real_estate' ? 'My Estate Finder' : 'Airtel IP TV';
-        const ins = await pool.query(
-          `INSERT INTO customers (
-             name, phone, address, language, total_attempts, max_attempts, next_attempt_time, campaign_id,
-             subs_del_no, cust_email, customer_identifier, service_end_date, r_date, alternate_phones, alternate_phone,
-             account_no, pincode, zone, town_flag, service_city, disconnection_reason, circle_new, circle_new20, allocated_to, check_status, product_name, category
-           )
-           VALUES ($1, $2, $3, $4, 0, $5, NOW(), $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25)
-           ON CONFLICT (phone)
-           DO UPDATE SET
-             campaign_id = EXCLUDED.campaign_id,
-             max_attempts = EXCLUDED.max_attempts,
-             total_attempts = 0,
-             is_closed = FALSE,
-             current_disposition = 'Pending Outreach',
-             next_attempt_time = NOW(),
-             name = CASE WHEN EXCLUDED.name != 'Airtel Subscriber' AND EXCLUDED.name NOT LIKE 'Contact %' THEN EXCLUDED.name ELSE customers.name END,
-             address = CASE WHEN EXCLUDED.address != 'Address On Record' AND EXCLUDED.address != 'Location Not Specified' THEN EXCLUDED.address ELSE customers.address END,
-             category = COALESCE(EXCLUDED.category, customers.category),
-             subs_del_no = COALESCE(EXCLUDED.subs_del_no, customers.subs_del_no),
-             cust_email = COALESCE(EXCLUDED.cust_email, customers.cust_email),
-             customer_identifier = COALESCE(EXCLUDED.customer_identifier, customers.customer_identifier),
-             service_end_date = COALESCE(EXCLUDED.service_end_date, customers.service_end_date),
-             r_date = COALESCE(EXCLUDED.r_date, customers.r_date),
-             alternate_phones = COALESCE(EXCLUDED.alternate_phones, customers.alternate_phones),
-             alternate_phone = COALESCE(EXCLUDED.alternate_phone, customers.alternate_phone),
-             account_no = COALESCE(EXCLUDED.account_no, customers.account_no),
-             pincode = COALESCE(EXCLUDED.pincode, customers.pincode),
-             zone = COALESCE(EXCLUDED.zone, customers.zone),
-             town_flag = COALESCE(EXCLUDED.town_flag, customers.town_flag),
-             service_city = COALESCE(EXCLUDED.service_city, customers.service_city),
-             disconnection_reason = COALESCE(EXCLUDED.disconnection_reason, customers.disconnection_reason),
-             circle_new = COALESCE(EXCLUDED.circle_new, customers.circle_new),
-             circle_new20 = COALESCE(EXCLUDED.circle_new20, customers.circle_new20),
-             allocated_to = COALESCE(EXCLUDED.allocated_to, customers.allocated_to),
-             check_status = COALESCE(EXCLUDED.check_status, customers.check_status),
-             product_name = COALESCE(EXCLUDED.product_name, customers.product_name)
-           RETURNING id`,
-          [
-            name,
-            entry.phone,
-            address,
-            custLang,
-            retryAttempts,
-            campaignId,
-            subsDel,
-            email,
-            custId,
-            normServiceEnd,
-            normRDate,
-            altPhones,
-            primaryAlt,
-            accountNo,
-            pincode,
-            zone,
-            townFlag,
-            serviceCity,
-            disconnectionReason,
-            circleNew,
-            circleNew20,
-            allocatedTo,
-            checkStatus,
-            productName,
-            category,
-          ]
-        );
-
-        if (campaign.pipeline === 'real_estate') {
-          await pool.query(
-            `INSERT INTO real_estate_leads (
-               id, campaign_id, owner_name, phone, alternate_phone, email, preferred_language,
-               lead_status, current_disposition, total_attempts, max_attempts, next_attempt_time,
-               property_location, category, notes
-             )
-             VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, 'NEW', 'Pending Outreach', 0, $7, NOW(), $8, $9, $10)
-             ON CONFLICT (phone)
-             DO UPDATE SET
-               campaign_id = EXCLUDED.campaign_id,
-               owner_name = CASE WHEN EXCLUDED.owner_name IS NOT NULL AND TRIM(EXCLUDED.owner_name) != '' AND EXCLUDED.owner_name != 'Airtel Subscriber' AND EXCLUDED.owner_name NOT LIKE 'Contact %' THEN EXCLUDED.owner_name ELSE real_estate_leads.owner_name END,
-               property_location = CASE WHEN EXCLUDED.property_location IS NOT NULL AND TRIM(EXCLUDED.property_location) != '' AND EXCLUDED.property_location NOT IN ('Location Not Specified', 'Address On Record') THEN EXCLUDED.property_location ELSE real_estate_leads.property_location END,
-               category = COALESCE(EXCLUDED.category, real_estate_leads.category),
-               preferred_language = EXCLUDED.preferred_language,
-               max_attempts = EXCLUDED.max_attempts,
-               email = COALESCE(EXCLUDED.email, real_estate_leads.email),
-               alternate_phone = COALESCE(EXCLUDED.alternate_phone, real_estate_leads.alternate_phone),
-               total_attempts = 0,
-               lead_status = 'NEW',
-               current_disposition = 'Pending Outreach',
-               next_attempt_time = NOW(),
-               updated_at = NOW()`,
-            [
-              campaignId,
-              name,
-              entry.phone,
-              primaryAlt,
-              email,
-              custLang,
-              retryAttempts,
-              address === 'Address On Record' ? null : address,
-              category,
-              `Imported into Real Estate Campaign: ${campaign.name || 'Property Intake'}`,
-            ]
-          );
-        }
-        if (ins.rows.length > 0) {
-          addedCount++;
-        }
-      } catch (err) {
-        logger.warn({ phone: entry.phone, err }, 'Failed to insert customer lead for campaign');
-      }
-    }
+    const addedCount = await this.upsertCampaignContactsBatch({
+      campaignId,
+      campaignName: campaign.name,
+      pipeline: campaign.pipeline || 'airtel',
+      retryAttempts,
+      custLang,
+      contacts: validContacts,
+      preserveSameCampaignAttempts: true,
+    });
 
     const upd = await pool.query(
       `UPDATE campaigns

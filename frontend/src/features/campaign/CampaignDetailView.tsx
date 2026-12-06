@@ -29,11 +29,12 @@ import {
   uploadCampaignContacts, 
   fetchCampaignDispositions,
   updateCampaignStatus,
-  fetchCampaignContacts,
+  fetchCampaignContactsPage,
   fetchCampaignReport,
   initiateCall,
   updateCampaignRetry,
   deleteCampaign,
+  type CampaignAttemptStats,
   type CampaignContactRecord,
   type CampaignReportRow,
   type DispositionBreakdownItem 
@@ -490,7 +491,11 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
     (currentCampaign as any)?.name?.toLowerCase()?.includes('estate');
   const [activeTab, setActiveTab] = useState<SubTab>('OVERVIEW');
   const [calls, setCalls] = useState<CallRecord[]>([]);
+  const CONTACTS_PAGE_SIZE = 100;
   const [contacts, setContacts] = useState<CampaignContactRecord[]>([]);
+  const [contactsTotal, setContactsTotal] = useState<number>(0);
+  const [contactsPage, setContactsPage] = useState<number>(1);
+  const [backendAttemptStats, setBackendAttemptStats] = useState<CampaignAttemptStats | null>(null);
   const [loadingContacts, setLoadingContacts] = useState(false);
   const [contactSearchTerm, setContactSearchTerm] = useState('');
   const [contactFilter, setContactFilter] = useState<'ALL' | 'COMPLETED' | 'NO_ANSWER' | 'FAILED' | 'PENDING'>('ALL');
@@ -529,17 +534,26 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
   const loadData = async (silent = false) => {
     if (!silent) setLoadingContacts(true);
     try {
-      const [freshCampaign, callsData, dispData, contactsData] = await Promise.all([
+      const hasClientFilter = contactFilter !== 'ALL' || attemptFilter !== 'ALL';
+      const [freshCampaign, callsData, dispData, contactsPageData] = await Promise.all([
         fetchCampaignById(currentCampaign.id).catch(() => null),
         fetchCampaignCalls(currentCampaign.id),
         fetchCampaignDispositions(currentCampaign.id).catch(() => null),
-        fetchCampaignContacts(currentCampaign.id).catch(() => []),
+        fetchCampaignContactsPage(currentCampaign.id, {
+          limit: hasClientFilter ? 1000 : CONTACTS_PAGE_SIZE,
+          offset: hasClientFilter ? 0 : (contactsPage - 1) * CONTACTS_PAGE_SIZE,
+          search: contactSearchTerm,
+        }).catch(() => ({ contacts: [], total: 0, attemptStats: undefined })),
       ]);
       if (freshCampaign) {
         setCurrentCampaign(freshCampaign);
       }
       setCalls(callsData || []);
-      setContacts(contactsData || []);
+      setContacts(contactsPageData.contacts || []);
+      setContactsTotal(contactsPageData.total || 0);
+      if (contactsPageData.attemptStats) {
+        setBackendAttemptStats(contactsPageData.attemptStats);
+      }
       if (dispData) {
         setDispositionData(dispData);
       }
@@ -547,6 +561,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
       if (!silent) {
         setCalls([]);
         setContacts([]);
+        setContactsTotal(0);
       }
     } finally {
       if (!silent) setLoadingContacts(false);
@@ -554,17 +569,24 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
   };
 
   useEffect(() => {
-    loadData();
-  }, [currentCampaign.id]);
+    setContactsPage(1);
+  }, [currentCampaign.id, contactSearchTerm, contactFilter, attemptFilter]);
 
-  // Auto-refresh Attempt Progress, Dispositions, and Contacts every 5s while campaign is RUNNING
+  useEffect(() => {
+    const t = setTimeout(() => {
+      loadData();
+    }, contactSearchTerm ? 250 : 0);
+    return () => clearTimeout(t);
+  }, [currentCampaign.id, contactsPage, contactSearchTerm, contactFilter, attemptFilter]);
+
+  // Auto-refresh Attempt Progress, Dispositions, and Contacts every 8s while campaign is RUNNING
   useEffect(() => {
     if (normalizeStatus(currentCampaign.status) !== 'RUNNING') return;
     const timer = setInterval(() => {
       loadData(true);
-    }, 5000);
+    }, 8000);
     return () => clearInterval(timer);
-  }, [currentCampaign.id, currentCampaign.status]);
+  }, [currentCampaign.id, currentCampaign.status, contactsPage, contactSearchTerm, contactFilter, attemptFilter]);
 
   // Dial individual contact action
   const handleCallSingleContact = async (c: CampaignContactRecord) => {
@@ -907,6 +929,9 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
 
   // Count how many contacts have call attempts available & per-attempt round progress
   const retryStats = useMemo(() => {
+    if (backendAttemptStats) {
+      return backendAttemptStats;
+    }
     const maxAtt = Math.max(1, currentCampaign.retry_attempts || 3);
     let leadsWithAttemptsLeft = 0;
     let leadsExhausted = 0;
@@ -972,7 +997,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
       eligibleForRetry,
       attemptRounds,
     };
-  }, [contacts, currentCampaign.retry_attempts, currentCampaign.retry_delay_minutes, currentCampaign.status]);
+  }, [backendAttemptStats, contacts, currentCampaign.retry_attempts, currentCampaign.retry_delay_minutes, currentCampaign.status]);
 
   const normalizeStatus = (status: string) => {
     const s = (status || '').toUpperCase();
@@ -2141,7 +2166,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
                   boxShadow: '0 4px 14px rgba(0, 0, 0, 0.4)',
                 }}
               >
-                <option value="ALL">All Attempts ({contacts.length})</option>
+                <option value="ALL">All Attempts ({contactsTotal || contacts.length})</option>
                 {retryStats.attemptRounds.map((r) => (
                   <React.Fragment key={r.round}>
                     <option value={`ROUND_${r.round}_CALLED`}>{r.label} — Called ({r.called})</option>
@@ -2238,7 +2263,10 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
                     </td>
                   </tr>
                 ) : (
-                  filteredContacts.map((c) => {
+                  (contactFilter === 'ALL' && attemptFilter === 'ALL'
+                    ? filteredContacts
+                    : filteredContacts.slice((contactsPage - 1) * CONTACTS_PAGE_SIZE, contactsPage * CONTACTS_PAGE_SIZE)
+                  ).map((c) => {
                     const normStatusType = normalizeContactStatus(c.call_status, c.final_disposition, c.attempts);
                     const dispText = formatContactDisposition(c);
                     const durationText = formatContactDuration(c.duration_seconds);
@@ -2429,6 +2457,58 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
               </tbody>
             </table>
           </div>
+          {(() => {
+            const effectiveTotal = (contactFilter === 'ALL' && attemptFilter === 'ALL') ? contactsTotal : filteredContacts.length;
+            const totalPages = Math.max(1, Math.ceil(effectiveTotal / CONTACTS_PAGE_SIZE));
+            if (effectiveTotal <= CONTACTS_PAGE_SIZE && contactsPage === 1) return null;
+            return (
+              <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                padding: '12px 16px',
+                borderTop: '1px solid rgba(255, 255, 255, 0.06)',
+                fontSize: '0.82rem',
+                color: '#94A3B8',
+              }}>
+                <span>
+                  Page {contactsPage} of {totalPages} ({effectiveTotal.toLocaleString()} contacts)
+                </span>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button
+                    type="button"
+                    disabled={contactsPage <= 1}
+                    onClick={() => setContactsPage((p) => Math.max(1, p - 1))}
+                    style={{
+                      padding: '6px 12px',
+                      borderRadius: 6,
+                      border: '1px solid rgba(255, 255, 255, 0.12)',
+                      background: contactsPage <= 1 ? 'rgba(255,255,255,0.03)' : 'rgba(255,255,255,0.08)',
+                      color: contactsPage <= 1 ? '#475569' : '#E2E8F0',
+                      cursor: contactsPage <= 1 ? 'not-allowed' : 'pointer',
+                    }}
+                  >
+                    Previous
+                  </button>
+                  <button
+                    type="button"
+                    disabled={contactsPage >= totalPages}
+                    onClick={() => setContactsPage((p) => Math.min(totalPages, p + 1))}
+                    style={{
+                      padding: '6px 12px',
+                      borderRadius: 6,
+                      border: '1px solid rgba(255, 255, 255, 0.12)',
+                      background: contactsPage >= totalPages ? 'rgba(255,255,255,0.03)' : 'rgba(255,255,255,0.08)',
+                      color: contactsPage >= totalPages ? '#475569' : '#E2E8F0',
+                      cursor: contactsPage >= totalPages ? 'not-allowed' : 'pointer',
+                    }}
+                  >
+                    Next
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
         </div>
       )}
 
