@@ -12,7 +12,7 @@ import {
   CANONICAL_DISPOSITIONS,
   TERMINAL_DISPOSITIONS,
 } from '../utils/dispositions.js';
-import { matchRealEstateDisposition } from '../utils/realEstateDispositions.js';
+import { matchRealEstateDisposition, RETRIABLE_RE_DISPOSITIONS } from '../utils/realEstateDispositions.js';
 import { romanizeTranscript } from '../utils/transliteration.js';
 import { getRecordingsDir } from './recordingDownloader.js';
 import { realEstateCallService } from './realEstateCallService.js';
@@ -871,11 +871,13 @@ export class CallService {
       const res = await query(
         `SELECT id, owner_name as name, phone, preferred_language as language, total_attempts, max_attempts, next_attempt_time, notes, current_disposition
          FROM real_estate_leads
-         WHERE total_attempts < max_attempts
-           AND (lead_status = 'CALLBACK' OR next_attempt_time <= NOW() OR lead_status = 'NEW')
+         WHERE total_attempts < COALESCE(max_attempts, 3)
+           AND current_disposition = ANY($2::text[])
+           AND lead_status NOT IN ('NOT_INTERESTED', 'DO_NOT_CALL', 'DNC', 'WRONG_NUMBER', 'QUALIFIED', 'CALLBACK', 'WHATSAPP_REQUESTED')
+           AND (next_attempt_time IS NULL OR next_attempt_time <= NOW())
          ORDER BY next_attempt_time ASC NULLS FIRST
          LIMIT $1`,
-        [limit]
+        [limit, RETRIABLE_RE_DISPOSITIONS]
       );
       return res.rows.map((r: any) => ({
         id: r.id,

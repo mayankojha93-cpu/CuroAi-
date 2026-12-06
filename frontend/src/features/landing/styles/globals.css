@@ -1,0 +1,145 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #111018;
+  --bg2: #1a1925;
+  --surface: #1d1c2a;
+  --border: rgba(255, 255, 255, 0.13);
+  --text: #f1eff7;
+  --muted: #8f8da3;
+  --accent: #ff6a13;
+  --accent-dark: #d94f00;
+  --grn: #19a246;
+  --light-bg: #f4eee2;
+  --light-text: #17161f;
+  --cycle-cyan: #00c2f0;
+  --cycle-pink: #ff6a13;
+  --cycle-purple: #7b5cb8;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+body.is-landing {
+  background-color: var(--bg) !important;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1.2px) !important;
+  background-size: 30px 30px !important;
+  color: var(--text) !important;
+  font-family: var(--font-mono) !important;
+  overflow-x: hidden !important;
+  -webkit-font-smoothing: antialiased !important;
+}
+
+html.is-landing {
+  font-family: var(--font-mono) !important;
+}
+
+.we-landing {
+  background-color: var(--bg);
+  background-image: radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1.2px);
+  background-size: 30px 30px;
+  color: var(--text);
+  font-family: var(--font-mono);
+  min-height: 100vh;
+  position: relative;
+  overflow-x: clip;
+}
+
+.we-landing * {
+  box-sizing: border-box;
+}
+
+.we-accent-dot {
+  color: var(--accent);
+}
+
+.we-eyebrow {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.we-glass {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.we-glass-dark {
+  background: rgba(32, 30, 44, 0.82);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+/* Animated link underline & arrow nudge */
+.we-link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-decoration: none;
+}
+
+.we-link::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: -2px;
+  width: 100%;
+  height: 1px;
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: right;
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.we-link:hover::after {
+  transform: scaleX(1);
+  transform-origin: left;
+}
+
+.we-arrow-nudge {
+  display: inline-block;
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.we-group:hover .we-arrow-nudge,
+.we-link:hover .we-arrow-nudge {
+  transform: translateX(4px);
+}
+
+/* Marquee keyframes */
+@keyframes weMarquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+
+.we-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: weMarquee 40s linear infinite;
+}
+
+.we-marquee-wrap:hover .we-marquee-track {
+  animation-play-state: paused;
+}
+
+/* Floating audit chips */
+@keyframes weFloat {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-16px); }
+}
+
+.we-float-slow {
+  animation: weFloat 7s ease-in-out infinite alternate;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .we-marquee-track,
+  .we-float-slow {
+    animation: none !important;
+  }
+}

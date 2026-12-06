@@ -30,12 +30,21 @@ export const TERMINAL_RE_DISPOSITIONS: RealEstateCanonicalDisposition[] = [
 ];
 
 /**
- * Retriable / Actionable dispositions - Follow-up needed or eligible for retry.
+ * Retriable / Actionable dispositions - Follow-up needed.
  */
 export const ACTIONABLE_RE_DISPOSITIONS: RealEstateCanonicalDisposition[] = [
   'Callback Requested',
   'Engaged Intent Unclear',
   'WhatsApp Info Requested',
+  'Not Connected (No Answer)',
+  'Abruptly Disconnected Call',
+  'Voicemail or IVR Detected',
+];
+
+/**
+ * Only these dispositions are eligible for automatic redialing/retry in EstateFinder.
+ */
+export const RETRIABLE_RE_DISPOSITIONS: RealEstateCanonicalDisposition[] = [
   'Not Connected (No Answer)',
   'Abruptly Disconnected Call',
   'Voicemail or IVR Detected',
@@ -48,6 +57,15 @@ export function isTerminalRealEstateDisposition(disposition?: string | null): bo
   if (!disposition) return false;
   const canonical = matchRealEstateDisposition(disposition);
   return TERMINAL_RE_DISPOSITIONS.includes(canonical);
+}
+
+/**
+ * Checks whether a given real estate disposition is eligible for automatic retry
+ */
+export function isRetriableRealEstateDisposition(disposition?: string | null): boolean {
+  if (!disposition) return false;
+  const canonical = matchRealEstateDisposition(disposition);
+  return RETRIABLE_RE_DISPOSITIONS.includes(canonical);
 }
 
 /**

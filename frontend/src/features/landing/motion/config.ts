@@ -1,0 +1,16 @@
+export const MOTION = {
+  ease: [0.22, 1, 0.36, 1] as const,
+  gsapEase: 'power3.out',
+  revealDuration: 0.75,
+  revealStagger: 0.028,
+  scrambleIntervalMs: 28,
+  scrambleIterations: 8,
+  preloaderDurationMs: 1450,
+  globeAutoRotateSpeed: 0.0018,
+  globeReturnLerp: 0.06,
+  marqueeSpeedSeconds: 42,
+  proofSpeedPxPerSec: 38,
+  statementSpeedSeconds: 26,
+  cycleColors: ['#00C2F0', '#FF6A13', '#7B5CB8'] as const,
+  cycleIntervalMs: 2200,
+} as const;
