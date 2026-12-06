@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { GlobeCanvas } from './GlobeCanvas';
 import { SplitText } from '../motion/splitText';
-import { useScrambleText } from '../motion/scramble';
 
 interface HeroProps {
   ready: boolean;
@@ -20,7 +19,6 @@ const HERO_CITIES = [
 ];
 
 export const Hero: React.FC<HeroProps> = ({ ready, scrollY, onScrollDown, onNavigate }) => {
-  const statusTag = useScrambleText('DELHI · INDIA', ready);
   const titleOffset = Math.min(scrollY * 0.1, 50);
   const [now, setNow] = useState(() => new Date());
 
@@ -45,13 +43,6 @@ export const Hero: React.FC<HeroProps> = ({ ready, scrollY, onScrollDown, onNavi
         className="relative h-[92svh] min-h-[540px] w-full flex flex-col justify-between overflow-hidden px-6 pb-10 pt-28"
       >
         <GlobeCanvas />
-
-        <div className="relative z-10 mx-auto mt-4 flex flex-col items-center gap-3">
-          <div className="we-glass rounded-full px-3.5 py-1.5 inline-flex items-center gap-2 text-[11px] tracking-[0.14em] uppercase text-[#f1eff7]">
-            <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)] animate-pulse" />
-            <span>{statusTag.display}</span>
-          </div>
-        </div>
 
         {/* Floating live city timestamps spread across the Hero */}
         <div className="relative z-10 mt-4 flex flex-wrap items-center justify-center gap-2 lg:mt-0 lg:pointer-events-none lg:absolute lg:inset-0">
