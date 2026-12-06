@@ -527,16 +527,52 @@ export interface CampaignContactRecord {
   call_outcome?: string;
 }
 
+export interface CampaignAttemptStats {
+  maxAttempts: number;
+  retryDelayMinutes: number;
+  totalContacts: number;
+  leadsWithAttemptsLeft: number;
+  leadsExhausted: number;
+  leadsCompleted: number;
+  hasAttemptsAvailable: boolean;
+  attempt0: number;
+  attempt1: number;
+  attempt2: number;
+  attempt3Plus: number;
+  eligibleForRetry: number;
+  attemptRounds: Array<{ round: number; label: string; called: number; remaining: number; total: number; pct: number }>;
+}
+
 /**
- * Fetches all target audience contacts for a campaign
+ * Fetches paginated target audience contacts + SQL-aggregated attempt stats for a campaign
  */
-export async function fetchCampaignContacts(campaignId: string): Promise<CampaignContactRecord[]> {
-  const res = await authFetch(`${API_BASE}/api/campaigns/${campaignId}/contacts`);
+export async function fetchCampaignContactsPage(
+  campaignId: string,
+  options?: { limit?: number; offset?: number; search?: string }
+): Promise<{ contacts: CampaignContactRecord[]; total: number; attemptStats?: CampaignAttemptStats }> {
+  const qs = new URLSearchParams();
+  if (options?.limit !== undefined) qs.set('limit', String(options.limit));
+  if (options?.offset !== undefined) qs.set('offset', String(options.offset));
+  if (options?.search?.trim()) qs.set('search', options.search.trim());
+  const suffix = qs.toString() ? `?${qs.toString()}` : '';
+  const res = await authFetch(`${API_BASE}/api/campaigns/${campaignId}/contacts${suffix}`);
   if (!res.ok) {
     throw new Error(`Failed to fetch campaign contacts: ${res.statusText}`);
   }
   const data = await res.json();
-  return data.contacts || [];
+  return {
+    contacts: data.contacts || [],
+    total: typeof data.total === 'number' ? data.total : (data.contacts?.length || 0),
+    attemptStats: data.attemptStats,
+  };
+}
+
+/**
+ * Fetches target audience contacts for a campaign
+ */
+export async function fetchCampaignContacts(campaignId: string): Promise<CampaignContactRecord[]> {
+  const page = await fetchCampaignContactsPage(campaignId);
+  return page.contacts;
 }
 
 export interface AirtelCampaignReportRow {
