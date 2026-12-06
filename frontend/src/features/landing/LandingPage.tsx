@@ -28,7 +28,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLogin }) => {
   const [preloaderDone, setPreloaderDone] = useState(false);
   const [scrollProgress, setScrollProgress] = useState(0);
   const [scrollY, setScrollY] = useState(0);
-  const [lang, setLang] = useState<'en' | 'hi'>('en');
   const [view, setView] = useState<'home' | 'products'>(() => {
     if (typeof window === 'undefined') return 'home';
     return window.location.pathname === '/products' || window.location.hash.startsWith('#products')
@@ -160,7 +159,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLogin }) => {
   }, [handleNavigate]);
 
   return (
-    <div className="we-landing" data-lang={lang}>
+    <div className="we-landing" data-lang="en">
       <Preloader onDone={() => setPreloaderDone(true)} />
 
       {/* Preserved: FloatingNav */}
@@ -170,7 +169,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLogin }) => {
         onLogin={onLogin}
       />
 
-      <LangSwitcher lang={lang} onChange={setLang} />
+      <LangSwitcher onNavigate={handleNavigate} />
       <ScrollProgress progress={scrollProgress} />
 
       {view === 'products' ? (

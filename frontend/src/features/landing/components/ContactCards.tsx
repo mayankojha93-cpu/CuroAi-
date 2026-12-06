@@ -7,17 +7,46 @@ export const ContactCards: React.FC = () => {
   const [email, setEmail] = useState('');
   const [company, setCompany] = useState('');
   const [workflow, setWorkflow] = useState('');
+  const [website, setWebsite] = useState('');
   const [submitted, setSubmitted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !email.includes('@')) {
       setError('Please enter your name and a valid work email.');
       return;
     }
+
     setError('');
-    setSubmitted(true);
+    setSubmitting(true);
+
+    try {
+      const response = await fetch('/api/contact', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: name.trim(),
+          email: email.trim(),
+          company: company.trim(),
+          workflow: workflow.trim(),
+          website,
+        }),
+      });
+
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setError(data.error || 'Failed to send request. Please try again.');
+        return;
+      }
+
+      setSubmitted(true);
+    } catch {
+      setError('Network error. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -82,7 +111,14 @@ export const ContactCards: React.FC = () => {
               </div>
               <button
                 type="button"
-                onClick={() => setSubmitted(false)}
+                onClick={() => {
+                  setSubmitted(false);
+                  setName('');
+                  setEmail('');
+                  setCompany('');
+                  setWorkflow('');
+                  setError('');
+                }}
                 className="mt-4 text-[11px] uppercase tracking-[0.15em] text-[#8A8A8A] hover:text-[#F0EEF5] cursor-pointer"
               >
                 Send another &rarr;
@@ -118,13 +154,24 @@ export const ContactCards: React.FC = () => {
                 placeholder="Workflow to automate (e.g. collections, KYC)"
                 className="rounded-xl border border-white/10 bg-black/30 px-4 py-3 text-[13px] text-[#F0EEF5] placeholder:text-[#8A8A8A] focus:border-[var(--accent)] focus:outline-none"
               />
+              <input
+                type="text"
+                name="website"
+                value={website}
+                onChange={(e) => setWebsite(e.target.value)}
+                tabIndex={-1}
+                autoComplete="off"
+                aria-hidden="true"
+                className="hidden"
+              />
               {error && <p className="md:col-span-2 text-[11.5px] text-[var(--accent)]">{error}</p>}
               <div className="md:col-span-2 flex justify-end">
                 <MagneticButton
                   type="submit"
-                  className="rounded-full bg-[var(--accent)] px-6 py-2.5 text-[11px] font-bold uppercase tracking-[0.15em] text-white hover:brightness-110 cursor-pointer"
+                  disabled={submitting}
+                  className="rounded-full bg-[var(--accent)] px-6 py-2.5 text-[11px] font-bold uppercase tracking-[0.15em] text-white hover:brightness-110 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
                 >
-                  Book a demo &rarr;
+                  {submitting ? 'Sending...' : <>Book a demo &rarr;</>}
                 </MagneticButton>
               </div>
             </form>
