@@ -9,8 +9,6 @@ import { LangSwitcher } from './components/LangSwitcher';
 import { ScrollProgress } from './components/ScrollProgress';
 import { Hero } from './components/Hero';
 import { LogoMarquee } from './components/LogoMarquee';
-import { ProofMarquee3D } from './components/ProofMarquee3D';
-import { InkTransition } from './components/InkTransition';
 import { PlatformIntro } from './components/PlatformIntro';
 import { PinnedProducts } from './components/PinnedProducts';
 import { HowWeWork } from './components/HowWeWork';
@@ -37,7 +35,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLogin }) => {
 
   useEffect(() => {
     const prevTitle = document.title;
-    document.title = 'Curo AI | AI that actually gets deployed';
+    document.title = 'Curo AI | Your AI partner. Deployed.';
     document.body.classList.add('is-landing');
     document.documentElement.classList.add('is-landing');
 
@@ -106,10 +104,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLogin }) => {
 
   return (
     <div className="we-landing" data-lang={lang}>
-      <div className="we-grain" aria-hidden="true" />
-
       <Preloader onDone={() => setPreloaderDone(true)} />
 
+      {/* Preserved: FloatingNav */}
       <FloatingNav
         onNavigate={handleNavigate}
         onFocusAudit={handleFocusAudit}
@@ -120,20 +117,22 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLogin }) => {
       <ScrollProgress progress={scrollProgress} />
 
       <main>
+        {/* Preserved: 1. Global Sphere + index.html Hero Title */}
         <Hero
           ready={preloaderDone}
           scrollY={scrollY}
           onScrollDown={() => handleNavigate('#clients')}
+          onNavigate={handleNavigate}
         />
         <LogoMarquee />
-        <ProofMarquee3D onSelectProduct={(id) => handleNavigate(`#${id}`)} />
-        <InkTransition />
         <PlatformIntro />
         <PinnedProducts />
         <HowWeWork />
         <AuditInput inputRef={auditInputRef} onNavigate={handleNavigate} />
         <StatementMarquee />
+        {/* Preserved: 3. TALK TO CURO AI */}
         <ContactCards />
+        {/* Preserved: 4. THE CURE */}
         <ClosingStatement />
       </main>
 

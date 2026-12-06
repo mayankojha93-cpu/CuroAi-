@@ -88,7 +88,7 @@ export const ClosingStatement: React.FC = () => {
   }, []);
 
   return (
-    <section className="relative py-36 px-6 bg-[#161616] text-[#F0EEF5] overflow-hidden text-center">
+    <section className="relative py-36 px-6 text-[#f1eff7] overflow-hidden text-center">
       <div ref={mountRef} className="absolute inset-0 pointer-events-none opacity-65" aria-hidden="true" />
       <div className="relative z-10 mx-auto max-w-4xl">
         <span className="we-eyebrow">[ THE CURE ]</span>

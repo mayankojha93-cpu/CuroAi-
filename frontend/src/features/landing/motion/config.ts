@@ -11,6 +11,6 @@ export const MOTION = {
   marqueeSpeedSeconds: 42,
   proofSpeedPxPerSec: 38,
   statementSpeedSeconds: 26,
-  cycleColors: ['#00C2F0', '#E10072', '#7B5CB8'] as const,
+  cycleColors: ['#00C2F0', '#FF6A13', '#7B5CB8'] as const,
   cycleIntervalMs: 2200,
 } as const;

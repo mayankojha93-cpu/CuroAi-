@@ -39,22 +39,41 @@ export const FloatingNav: React.FC<FloatingNavProps> = ({
   return (
     <>
       <header
-        className={`fixed left-1/2 top-5 z-50 -translate-x-1/2 w-[min(780px,calc(100vw-24px))] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+        className={`fixed left-1/2 top-5 z-50 -translate-x-1/2 w-[min(860px,calc(100vw-24px))] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
           hidden ? '-translate-y-24 opacity-0 pointer-events-none' : 'translate-y-0 opacity-100'
         }`}
       >
         <nav
           aria-label="Primary"
-          className="rounded-full bg-[#1A191C]/85 border border-white/[0.12] backdrop-blur-xl px-5 py-2.5 flex items-center justify-between gap-4 shadow-[0_16px_40px_-14px_rgba(0,0,0,0.75)]"
+          className="rounded-full bg-[#1A191C]/85 border border-white/[0.12] backdrop-blur-xl px-6 py-2.5 flex items-center justify-between gap-4 shadow-[0_16px_40px_-14px_rgba(0,0,0,0.75)]"
         >
-          {/* Left: curo ai */}
+          {/* Left: curoAI + 5 individually hover-animated dots */}
           <button
             type="button"
             onClick={() => onNavigate('#hero')}
-            className="flex items-center text-left shrink-0 cursor-pointer"
+            className="flex flex-col items-start text-left shrink-0 cursor-pointer"
           >
             <span className="text-[13px] font-extrabold tracking-tight text-[#F0EEF5] leading-none">
-              curo ai<span className="text-[var(--accent)]">.</span>
+              curo<span className="text-[var(--accent)]">AI</span>
+            </span>
+            <span className="mt-1 flex items-center gap-[2px]" aria-hidden="true">
+              {[0, 1, 2, 3, 4].map((idx) => (
+                <span
+                  key={idx}
+                  className="px-[2.5px] py-1 -my-1 inline-flex items-center justify-center group/dot"
+                >
+                  <span
+                    className={`h-1 w-1 rounded-full transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] group-hover/dot:-translate-y-1.5 group-hover/dot:scale-[1.75] ${
+                      idx === 4
+                        ? 'group-hover/dot:shadow-[0_0_10px_rgba(255,106,19,0.85)]'
+                        : 'group-hover/dot:shadow-[0_0_8px_rgba(240,238,245,0.7)]'
+                    }`}
+                    style={{
+                      backgroundColor: idx === 4 ? 'var(--accent)' : '#F0EEF5',
+                    }}
+                  />
+                </span>
+              ))}
             </span>
           </button>
 

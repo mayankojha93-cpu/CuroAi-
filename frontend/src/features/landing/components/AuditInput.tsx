@@ -1,45 +1,31 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowRight } from 'lucide-react';
-import { AUDIT_CHIPS, AUDIT_PLACEHOLDERS, matchCuroProduct } from '../data/curoContent';
-import { SplitText } from '../motion/splitText';
-import { useScrambleText } from '../motion/scramble';
+import { matchCuroProduct } from '../data/curoContent';
+import { useCountUp } from '../motion/countUp';
 
 interface AuditInputProps {
   inputRef: React.RefObject<HTMLInputElement | null>;
   onNavigate: (hash: string) => void;
 }
 
-const FloatingChip: React.FC<{
-  text: string;
-  className: string;
-  onSelect: (t: string) => void;
-}> = ({ text, className, onSelect }) => {
-  const [hovered, setHovered] = useState(false);
-  const { display } = useScrambleText(text, hovered);
+const FRICTION_CHIPS = [
+  { text: 'dealers pay late', x: '12%', y: '14%' },
+  { text: 'leads go cold before sales calls', x: '60%', y: '10%' },
+  { text: 'I run my business on spreadsheets', x: '10%', y: '50%' },
+  { text: 'customers wait for callbacks', x: '65%', y: '25%' },
+  { text: 'documents pile up for days', x: '68%', y: '75%' },
+  { text: 'orders get missed after hours', x: '6%', y: '80%' },
+  { text: 'onboarding takes too long', x: '43%', y: '95%' },
+];
 
-  return (
-    <button
-      type="button"
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-      onClick={() => onSelect(text)}
-      className={`we-glass we-float-slow rounded-full px-3.5 py-1.5 text-[11px] text-[#8A8A8A] hover:text-[#F0EEF5] hover:border-[var(--accent)]/60 transition-colors cursor-pointer ${className}`}
-    >
-      {display} <span className="text-[var(--accent)]">&#8599;</span>
-    </button>
-  );
-};
+const STEP_LABELS = ['DISCOVER', 'DIAGNOSE', 'DESIGN', 'DELIVER', 'EVOLVE'];
 
 export const AuditInput: React.FC<AuditInputProps> = ({ inputRef, onNavigate }) => {
   const sectionRef = useRef<HTMLElement>(null);
   const [inView, setInView] = useState(false);
   const [query, setQuery] = useState('');
-  const [focused, setFocused] = useState(false);
-  const [phIdx, setPhIdx] = useState(0);
-  const [typedPh, setTypedPh] = useState('');
   const [result, setResult] = useState<ReturnType<typeof matchCuroProduct> | null>(null);
 
-  const eyebrow = useScrambleText('[ THE AUDIT ]', inView);
+  const count = useCountUp(650000, inView, 1800);
 
   useEffect(() => {
     const el = sectionRef.current;
@@ -54,144 +40,131 @@ export const AuditInput: React.FC<AuditInputProps> = ({ inputRef, onNavigate }) 
     return () => obs.disconnect();
   }, []);
 
-  // Typewriter placeholder rotation
-  useEffect(() => {
-    const target = AUDIT_PLACEHOLDERS[phIdx];
-    let i = 0;
-    let deleting = false;
-    let timer = 0;
-
-    const step = () => {
-      if (!deleting) {
-        i += 1;
-        setTypedPh(target.slice(0, i));
-        if (i >= target.length) {
-          deleting = true;
-          timer = window.setTimeout(step, 1500);
-          return;
-        }
-        timer = window.setTimeout(step, 45);
-      } else {
-        i -= 1;
-        setTypedPh(target.slice(0, Math.max(0, i)));
-        if (i <= 0) {
-          setPhIdx((prev) => (prev + 1) % AUDIT_PLACEHOLDERS.length);
-          return;
-        }
-        timer = window.setTimeout(step, 24);
-      }
-    };
-
-    timer = window.setTimeout(step, 200);
-    return () => window.clearTimeout(timer);
-  }, [phIdx]);
-
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const text = query.trim() || AUDIT_PLACEHOLDERS[phIdx];
-    setResult(matchCuroProduct(text));
+    const val = query.trim() || 'a workflow I would like to improve';
+    setResult(matchCuroProduct(val));
   };
 
   return (
     <section
       id="audit"
       ref={sectionRef}
-      className="relative py-32 px-6 bg-[#161616] text-[#F0EEF5] overflow-hidden"
+      className="relative min-h-[100svh] grid content-center justify-items-center text-center py-32 px-6 overflow-hidden text-[#f1eff7]"
     >
-      <div className="mx-auto max-w-4xl text-center relative z-10">
-        <span className="we-eyebrow">{eyebrow.display}</span>
+      {/* D - D - D - D - E stepper */}
+      <div className="flex mb-14" aria-label="Discover, Diagnose, Design, Deliver, Evolve">
+        {STEP_LABELS.map((lbl, k) => {
+          const isLast = k === STEP_LABELS.length - 1;
+          return (
+            <div key={lbl} className="relative w-[68px] md:w-[75px] grid justify-items-center content-start h-[56px]">
+              {k < STEP_LABELS.length - 1 && (
+                <span className="absolute top-[15px] left-[calc(50%+14px)] w-[calc(100%-28px)] h-[1px] bg-white/80" />
+              )}
+              <span
+                className="text-[28px] md:text-[30px] font-extrabold leading-none h-[30px]"
+                style={{ color: isLast ? 'var(--accent)' : '#ffffff' }}
+              >
+                {lbl[0]}
+              </span>
+              <span
+                className="text-[9px] tracking-[0.22em] mt-3"
+                style={{ color: isLast ? 'var(--accent)' : '#ffffff' }}
+              >
+                {lbl}
+              </span>
+            </div>
+          );
+        })}
+      </div>
 
-        <h2 className="mt-5 font-extrabold tracking-[-0.03em] leading-[1.0] text-[clamp(2.2rem,5.2vw,4.5rem)]">
-          <SplitText text="What's stuck in pilot?" mode="words" inView={inView} />
-        </h2>
+      <span className="we-eyebrow">[ Your friction ]</span>
 
-        <p className="mt-4 text-[13px] md:text-[14px] text-[#8A8A8A]">
-          You name the blocker. Curo maps the workflow.{' '}
-          <span className="text-[#F0EEF5]">See what happens next...</span>
-        </p>
+      <h2 className="mt-6 font-extrabold tracking-[-0.06em] leading-none text-[clamp(2.4rem,7.4vw,7.6rem)] max-w-[14ch]">
+        What’s slowing you down?
+      </h2>
 
-        {/* Live 650K pill */}
-        <div className="mt-6 flex justify-center">
-          <div className="we-glass rounded-full px-3.5 py-1.5 inline-flex items-center gap-2 text-[10px] uppercase tracking-[0.18em] text-[#F0EEF5]">
-            <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)] animate-pulse" />
-            <span>LIVE &nbsp;650K calls handled</span>
-          </div>
-        </div>
+      <p className="mt-7 text-[clamp(15px,1.6vw,19px)] font-bold">
+        You name the friction. Curo maps the fix.
+      </p>
 
-        {/* Input pill */}
-        <form onSubmit={handleSubmit} className="mx-auto mt-8 max-w-xl">
-          <div
-            className={`we-glass rounded-full p-1.5 pl-5 flex items-center gap-2 transition-colors ${
-              focused ? 'border-[var(--accent)]/80' : ''
-            }`}
-          >
-            <input
-              ref={inputRef}
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onFocus={() => setFocused(true)}
-              onBlur={() => setFocused(false)}
-              placeholder={typedPh || 'name your bottleneck...'}
-              className="flex-1 bg-transparent text-[13px] text-[#F0EEF5] placeholder:text-[#8A8A8A] focus:outline-none"
-            />
+      <p
+        className={`mt-2 text-[clamp(15px,1.6vw,19px)] font-bold text-[#8f8da3] transition-all duration-[1600ms] ${
+          inView ? 'blur-0 opacity-100' : 'blur-[9px] opacity-30'
+        }`}
+      >
+        See what happens next...
+      </p>
+
+      {/* 650,000+ calls pill */}
+      <div className="my-10 inline-flex items-center gap-3 px-5 py-2.5 rounded-full border border-white/[0.13] text-[13px] text-[#a9a7bb]">
+        <span className="h-2 w-2 rounded-full bg-[#19a246] shadow-[0_0_12px_#19a246]" />
+        <span>
+          <b className="text-white tabular-nums">{count.toLocaleString('en-IN')}+</b> calls handled in four weeks
+        </span>
+      </div>
+
+      {/* Input form */}
+      <form
+        onSubmit={handleSubmit}
+        className="relative z-10 flex w-[min(560px,calc(100vw-48px))] border border-white/[0.13] rounded-[18px] bg-white/[0.04] p-1.5 pl-6"
+      >
+        <input
+          ref={inputRef}
+          type="text"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="what is slowing your team down?"
+          aria-label="Describe your friction"
+          className="flex-1 min-w-0 h-[52px] bg-transparent text-[15px] text-[#f1eff7] placeholder:text-[#6b697a] outline-none"
+        />
+        <button
+          type="submit"
+          aria-label="Send"
+          className="w-[52px] rounded-[12px] text-[22px] text-[#f1eff7] hover:bg-[var(--accent)] hover:text-[#17161f] transition-colors cursor-pointer"
+        >
+          &rarr;
+        </button>
+      </form>
+
+      {result && (
+        <div className="relative z-10 mt-6 w-[min(560px,calc(100vw-48px))] rounded-2xl we-glass p-5 text-left">
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--accent)]">
+              [ RECOMMENDED FIX ]
+            </span>
             <button
-              type="submit"
-              aria-label="Recommend Curo product"
-              className={`h-9 w-9 rounded-full grid place-items-center transition-colors cursor-pointer ${
-                focused || query
-                  ? 'bg-[var(--accent)] text-white'
-                  : 'bg-white/[0.08] text-[#F0EEF5] hover:bg-[var(--accent)]'
-              }`}
+              type="button"
+              onClick={() => onNavigate(`#${result.targetId}`)}
+              className="text-[11px] text-[#a9a7bb] hover:text-white cursor-pointer"
             >
-              <ArrowRight className="h-4 w-4" />
+              View service &rarr;
             </button>
           </div>
-        </form>
-
-        {/* Mocked recommendation */}
-        {result && (
-          <div className="mx-auto mt-6 max-w-xl rounded-2xl we-glass p-5 text-left">
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--accent)]">
-                [ RECOMMENDED MODULE ]
-              </span>
-              <button
-                type="button"
-                onClick={() => onNavigate(`#${result.targetId}`)}
-                className="text-[10px] uppercase tracking-[0.14em] text-[#8A8A8A] hover:text-[#F0EEF5] cursor-pointer"
-              >
-                Inspect &rarr;
-              </button>
-            </div>
-            <div className="mt-2 text-lg font-bold text-[#F0EEF5]">{result.product}</div>
-            <p className="mt-1.5 text-[12.5px] leading-[1.65] text-[#8A8A8A]">{result.reason}</p>
-            <div className="mt-4">
-              <button
-                type="button"
-                onClick={() => onNavigate('#contact')}
-                className="rounded-full bg-[var(--accent)] px-4 py-1.5 text-[10.5px] font-bold uppercase tracking-[0.14em] text-white cursor-pointer"
-              >
-                book a demo &rarr;
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Drifting example chips */}
-        <div className="mt-12 flex flex-wrap items-center justify-center gap-3">
-          {AUDIT_CHIPS.map((chip, idx) => (
-            <FloatingChip
-              key={chip}
-              text={chip}
-              className={idx % 2 === 0 ? '' : '[animation-delay:2.2s]'}
-              onSelect={(val) => {
-                setQuery(val);
-                setResult(matchCuroProduct(val));
-              }}
-            />
-          ))}
+          <div className="mt-2 text-lg font-bold text-[#f1eff7]">{result.product}</div>
+          <p className="mt-1 text-[13px] text-[#a9a7bb]">{result.reason}</p>
         </div>
+      )}
+
+      {/* Floating chips (desktop absolute, mobile wrap) */}
+      <div className="mt-8 flex flex-wrap justify-center gap-2 lg:mt-0 lg:block lg:absolute lg:inset-0 lg:pointer-events-none">
+        {FRICTION_CHIPS.map((c, i) => (
+          <button
+            key={c.text}
+            type="button"
+            onClick={() => {
+              setQuery(c.text);
+              setResult(matchCuroProduct(c.text));
+              inputRef.current?.focus();
+            }}
+            style={{ ['--x' as string]: c.x, ['--y' as string]: c.y }}
+            className={`we-float-slow pointer-events-auto border border-white/[0.13] rounded-full px-3.5 py-2 text-[12px] lg:border-0 lg:p-0 lg:text-[clamp(13px,1.25vw,17px)] text-[#cfcde0] hover:text-[var(--accent)] transition-colors whitespace-nowrap cursor-pointer lg:absolute lg:left-[var(--x)] lg:top-[var(--y)] ${
+              i % 2 === 1 ? '[animation-duration:9s] [animation-delay:-3s]' : ''
+            }`}
+          >
+            {c.text} &#8599;
+          </button>
+        ))}
       </div>
     </section>
   );

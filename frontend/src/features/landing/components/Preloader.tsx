@@ -6,7 +6,7 @@ interface PreloaderProps {
   onDone: () => void;
 }
 
-const STEPS = ['DISCOVER', 'DEPLOY', 'OPTIMIZE'] as const;
+const STEPS = ['DISCOVER', 'DIAGNOSE', 'DESIGN', 'DELIVER', 'EVOLVE'] as const;
 
 export const Preloader: React.FC<PreloaderProps> = ({ onDone }) => {
   const [pct, setPct] = useState(0);
@@ -38,7 +38,7 @@ export const Preloader: React.FC<PreloaderProps> = ({ onDone }) => {
         window.setTimeout(() => {
           setVisible(false);
           onDone();
-        }, 240);
+        }, 220);
       }
     };
 
@@ -52,36 +52,35 @@ export const Preloader: React.FC<PreloaderProps> = ({ onDone }) => {
     <AnimatePresence>
       {visible && (
         <motion.div
-          className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#161616] select-none"
-          initial={{ opacity: 1 }}
-          exit={{ opacity: 0, transition: { duration: 0.55, ease: MOTION.ease } }}
+          className="fixed inset-0 z-[100] flex flex-col items-center justify-center gap-12 bg-[#111018] select-none"
+          initial={{ y: 0 }}
+          exit={{ y: '-101%', transition: { duration: 0.9, ease: [0.77, 0, 0.18, 1] } }}
           aria-hidden="true"
         >
-          <div className="flex items-baseline font-extrabold tracking-tighter leading-none text-[clamp(4.5rem,12vw,8rem)]">
-            <span className="text-[#F0EEF5] tabular-nums">{padded}</span>
-            <span className="text-[#8A8A8A]">%</span>
+          <div className="flex items-baseline font-extrabold tracking-[-0.05em] leading-none text-[clamp(80px,19vw,210px)]">
+            <span className="text-[#f1eff7] tabular-nums">{padded}</span>
+            <span className="text-[#6b697a]">%</span>
           </div>
 
-          <div className="mt-8 flex items-center gap-6">
+          <div className="flex flex-wrap justify-center gap-6 md:gap-12 px-4">
             {STEPS.map((label, idx) => {
-              const threshold = idx === 0 ? 15 : idx === 1 ? 55 : 95;
-              const lit = pct >= threshold;
-              const isFinal = idx === 2 && lit;
+              const lit = pct >= ((idx + 1) / 5 - 0.04) * 100;
+              const isFinal = idx === STEPS.length - 1 && lit;
               return (
-                <div key={label} className="flex items-center gap-2">
+                <div key={label} className="grid justify-items-center gap-3">
                   <span
-                    className="h-2 w-2 rounded-full transition-colors duration-300"
+                    className="h-2.5 w-2.5 rounded-full transition-colors duration-300"
                     style={{
                       backgroundColor: isFinal
                         ? 'var(--accent)'
                         : lit
-                        ? '#F0EEF5'
-                        : 'rgba(255,255,255,0.16)',
+                        ? '#ffffff'
+                        : '#444255',
                     }}
                   />
                   <span
-                    className="text-[10px] tracking-[0.2em] uppercase transition-colors duration-300"
-                    style={{ color: lit ? '#F0EEF5' : '#8A8A8A' }}
+                    className="text-[11px] tracking-[0.2em] uppercase transition-colors duration-300"
+                    style={{ color: isFinal ? 'var(--accent)' : lit ? '#ffffff' : '#6b697a' }}
                   >
                     {label}
                   </span>

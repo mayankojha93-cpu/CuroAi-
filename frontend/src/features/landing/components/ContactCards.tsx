@@ -21,7 +21,7 @@ export const ContactCards: React.FC = () => {
   };
 
   return (
-    <section id="contact" className="relative py-28 px-6 bg-[#161616] text-[#F0EEF5]">
+    <section id="contact" className="relative py-28 px-6 text-[#f1eff7]">
       <div className="mx-auto max-w-5xl">
         <span className="we-eyebrow">[ TALK TO CURO AI ]</span>
         <h2 className="mt-4 font-extrabold tracking-[-0.03em] leading-[1.0] text-[clamp(2rem,4.5vw,3.6rem)]">
@@ -34,7 +34,7 @@ export const ContactCards: React.FC = () => {
         {/* Two wide glass cards side by side */}
         <div className="mt-10 grid grid-cols-1 md:grid-cols-2 gap-4">
           <a
-            href="mailto:mayank@curoai.in"
+            href="mailto:hello@curoai.in"
             className="we-group rounded-2xl we-glass p-6 flex items-center justify-between gap-4 hover:-translate-y-1 hover:border-white/25 transition-all duration-300"
           >
             <div className="flex items-center gap-4 min-w-0">
@@ -43,7 +43,7 @@ export const ContactCards: React.FC = () => {
               </span>
               <div className="min-w-0">
                 <div className="text-[14px] md:text-[15px] font-bold text-[#F0EEF5] group-hover:text-[var(--accent)] transition-colors truncate">
-                  mayank@curoai.in
+                  hello@curoai.in
                 </div>
                 <div className="text-[11px] text-[#8A8A8A]">Mayank Ojha &middot; Direct email</div>
               </div>
