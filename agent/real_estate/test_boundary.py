@@ -380,3 +380,45 @@ def test_interrupted_dual_demand_hook_allows_retry():
         assert st.intro_question_spoken is True
 
     asyncio.run(_run())
+
+
+def test_new_caller_turn_never_dropped_to_silence_on_repeat():
+    import asyncio
+    from agent.real_estate import state as S, pipecat_adapter as PA
+
+    hook_hi = (
+        "Humare paas My Estate Finder par abhi Palm Drive mein buyers aur tenants dono hain. "
+        "Bas ye jaan na tha, agar aapko achha offer mile, toh kya aap apna flat sell ya rent par dene ke liye open hain?"
+    )
+
+    async def _run():
+        st = S.RealEstateState()
+        st.step = S.RealEstateStep.INTRODUCTION
+        st.intro_completed = True
+        st.reply_lang = "hi"
+        st.turn_count = 1
+        st.last_user_text = "Hello?"
+
+        guard = PA.LLMOutputGuard(st, handler=None, log_dialogue=lambda *_: None)
+
+        first = await guard._finalize(hook_hi)
+        assert first is not None
+
+        # Same user turn duplicate -> still suppressed
+        dup_same_turn = await guard._finalize(hook_hi)
+        assert dup_same_turn is None
+
+        # New caller turn -> must NOT drop to dead silence; shortens repeated hook instead
+        st.turn_count = 2
+        st.last_user_text = "Kya aap apna number de sakti hain?"
+        second = await guard._finalize(hook_hi)
+        assert second is not None
+        assert "sell ya rent" in second.lower()
+
+        # New caller turn repeating exact same reply -> allowed, not dropped to silence
+        st.turn_count = 3
+        st.last_user_text = "Jee haan, main sun rahi hoon."
+        third = await guard._finalize(second)
+        assert third is not None
+
+    asyncio.run(_run())
