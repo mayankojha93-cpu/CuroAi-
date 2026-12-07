@@ -49,8 +49,9 @@ def get_base_persona(state: RealEstateState) -> str:
   Ask for specific day and time: "Certainly! What day and time would be convenient for you — this evening, or tomorrow morning?"
   When answered -> call `schedule_callback(time_slot=..., preferred_day=...)`.
 - 'Send on WhatsApp':
-  Confirm WhatsApp number: "Certainly! I will have our service details sent to your WhatsApp right away. Is this your WhatsApp number?"
-  Call `request_whatsapp_info(phone=...)`.
+  You ALREADY called them on their phone number — NEVER ask "Please share your WhatsApp number" or "What is your number?".
+  Confirm if this same number is on WhatsApp: "Certainly! Should I send our details on WhatsApp to this same number?"
+  As soon as they confirm (or if they already asked you to send it on this number) -> call `request_whatsapp_info()` (pass `phone` ONLY if they explicitly give a different number).
 - 'Do not call me / DNC':
   Apologize sincerely, confirm suppression, and end: "I apologize for disturbing you. I have added your number to our Do Not Call list and you will not receive further calls. Thank you for your time."
   Call `suppress_contact_dnc()`.
@@ -100,8 +101,9 @@ def get_base_persona(state: RealEstateState) -> str:
   Ask for specific day and time slot: "Ji bilkul... Aapke liye kaun sa din aur time convenient rahega — aaj shaam ko, ya kal subah?"
   When answered -> call `schedule_callback(time_slot=..., preferred_day=...)`.
 - 'Whatsapp pe bhej do' (Send on WhatsApp):
-  Confirm WhatsApp number: "Ji zaroor! Main aapko hamari service details WhatsApp par share kar deti hoon... Kya yehi aapka WhatsApp number hai?"
-  Call `request_whatsapp_info(phone=...)`.
+  Aapne unhe isi number par call kiya hai — KABHI mat poocho "Apna WhatsApp number bataiye" ya "Share your WhatsApp number".
+  Sirf confirm karo ki isi number par bhej dein: "Ji zaroor! Kya main isi number par aapko details WhatsApp kar doon?"
+  Confirm hote hi (ya agar woh pehle hi bol chuke hain ki isi par bhej do) -> call `request_whatsapp_info()` (`phone` tabhi pass karo jab woh koi alag number dein).
 - 'Mujhe call mat karna' (Stop calling / DNC):
   Apologize sincerely, confirm suppression, and end: "Disturbance ke liye maafi chahti hoon. Maine aapka number Do Not Call list mein add kar diya hai aur aage se call nahi aayegi. Thank you for your time."
   Call `suppress_contact_dnc()`.
