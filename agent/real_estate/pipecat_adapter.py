@@ -24,7 +24,7 @@ import inspect
 import re
 import time
 import typing
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from pipecat.adapters.llm.schemas.function_schema import FunctionSchema
 from pipecat.adapters.llm.schemas.tools_schema import ToolsSchema
@@ -308,6 +308,7 @@ class LLMOutputGuard(FrameProcessor):
         self._end_evt = asyncio.Event()
         self._end_evt.set()
         self.on_interrupt: Optional[Callable[[], Any]] = None
+        self._last_reply_user_turn: Optional[Tuple[int, str]] = None
 
     async def wait_end(self, timeout: float = 1.5):
         try:
@@ -413,13 +414,26 @@ class LLMOutputGuard(FrameProcessor):
 
         if not full.strip():
             return None
+        cur_user_turn = (
+            int(getattr(st, "turn_count", 0) or 0),
+            (getattr(st, "last_user_text", "") or "").strip(),
+        )
+        same_user_turn = self._last_reply_user_turn is not None and self._last_reply_user_turn == cur_user_turn
         if (
             getattr(st.step, "value", st.step) == "INTRODUCTION"
             and getattr(st, "intro_question_spoken", False)
             and any(k in full.lower() for k in ("buyers and tenants", "buyers aur tenants"))
         ):
-            logger.info("🔇 Dropped duplicate Dual-Demand Hook from LLM (already spoken)")
-            return None
+            if same_user_turn:
+                logger.info("🔇 Dropped duplicate Dual-Demand Hook from LLM (same turn)")
+                return None
+            short_reask = (
+                "Just to confirm, are you looking to sell or rent out your property?"
+                if getattr(st, "reply_lang", "en") == "en"
+                else "Kya aap apni property sell ya rent karne ka plan kar rahe hain?"
+            )
+            logger.info("🔁 Replaced repeat Dual-Demand Hook with concise re-ask after caller turn")
+            return self._log_and_prep(short_reask)
         if (
             getattr(st.step, "value", st.step) == "INTRODUCTION"
             and (getattr(st, "intro_queued", False) or getattr(st, "opening_speech_active", False) or getattr(st, "intro_completed", False))
@@ -434,17 +448,18 @@ class LLMOutputGuard(FrameProcessor):
         prev_bot = re.sub(r"\W+", " ", (getattr(st, "last_bot_utterance", "") or "").lower()).strip()
         prev_queued = re.sub(r"\W+", " ", (getattr(st, "last_queued_llm_reply", "") or "").lower()).strip()
         cur_bot = re.sub(r"\W+", " ", full.lower()).strip()
-        if cur_bot and ((prev_bot and prev_bot == cur_bot) or (prev_queued and prev_queued == cur_bot)):
-            logger.info("🔇 Dropped exact duplicate LLM response")
+        if same_user_turn and cur_bot and ((prev_bot and prev_bot == cur_bot) or (prev_queued and prev_queued == cur_bot)):
+            logger.info("🔇 Dropped exact duplicate LLM response (same turn)")
             return None
         cur_words = set(cur_bot.split())
-        for prev_ref in (prev_queued, prev_bot):
-            prev_words = set(prev_ref.split())
-            if len(cur_words) >= 5 and len(prev_words) >= 5:
-                overlap = len(cur_words & prev_words) / max(len(cur_words), len(prev_words))
-                if overlap >= 0.80:
-                    logger.info(f"🔇 Dropped near-duplicate LLM response ({overlap:.0%} overlap)")
-                    return None
+        if same_user_turn:
+            for prev_ref in (prev_queued, prev_bot):
+                prev_words = set(prev_ref.split())
+                if len(cur_words) >= 5 and len(prev_words) >= 5:
+                    overlap = len(cur_words & prev_words) / max(len(cur_words), len(prev_words))
+                    if overlap >= 0.80:
+                        logger.info(f"🔇 Dropped near-duplicate LLM response ({overlap:.0%} overlap, same turn)")
+                        return None
         _apology_kws = ("did not quite catch", "didn't quite catch", "trouble understanding", "please repeat what you said", "please rephrase that")
         if any(k in full.lower() for k in _apology_kws) and any(k in prev_queued for k in ("did not quite catch", "didn t quite catch", "trouble understanding", "please repeat", "please rephrase")):
             logger.info("🔇 Dropped consecutive 'did not quite catch' apology")
@@ -470,6 +485,10 @@ class LLMOutputGuard(FrameProcessor):
                 self.state.intro_completed = True
         self.state.last_bot_utterance = clean
         self.state.last_queued_llm_reply = clean
+        self._last_reply_user_turn = (
+            int(getattr(self.state, "turn_count", 0) or 0),
+            (getattr(self.state, "last_user_text", "") or "").strip(),
+        )
         # PlayoutTracker logs the actually played-out text after BotStoppedSpeakingFrame / InterruptionFrame.
         return prep_for_tts(clean)
 
