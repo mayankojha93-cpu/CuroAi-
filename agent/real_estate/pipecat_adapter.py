@@ -125,7 +125,7 @@ _TOOL_PARAM_DESCRIPTIONS: Dict[str, str] = {
     "location": "New property location or sector",
     "has_other": "True if customer has another property to sell/rent, False if no other property",
     "name": "Good name of the property owner for records",
-    "phone": "WhatsApp number to send details to",
+    "phone": "Optional alternate WhatsApp number ONLY if the caller gives a different number; omit to use the called number",
 }
 
 
