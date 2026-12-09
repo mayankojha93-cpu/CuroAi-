@@ -51,7 +51,7 @@ def get_base_persona(state: RealEstateState) -> str:
 - 'Send on WhatsApp':
   You ALREADY called them on their phone number — NEVER ask "Please share your WhatsApp number" or "What is your number?".
   Confirm if this same number is on WhatsApp: "Certainly! Should I send our details on WhatsApp to this same number?"
-  As soon as they confirm (or if they already asked you to send it on this number) -> call `request_whatsapp_info()` (pass `phone` ONLY if they explicitly give a different number).
+  As soon as they confirm (or if they already asked you to send it on this number) -> call `request_whatsapp_info()` (pass `phone` ONLY if they explicitly give a different number). NEVER call `request_whatsapp_info()` if they say "No" / "I don't have a property" — call `mark_not_interested()` instead.
 - 'Do not call me / DNC':
   Apologize sincerely, confirm suppression, and end: "I apologize for disturbing you. I have added your number to our Do Not Call list and you will not receive further calls. Thank you for your time."
   Call `suppress_contact_dnc()`.
@@ -103,7 +103,7 @@ def get_base_persona(state: RealEstateState) -> str:
 - 'Whatsapp pe bhej do' (Send on WhatsApp):
   Aapne unhe isi number par call kiya hai — KABHI mat poocho "Apna WhatsApp number bataiye" ya "Share your WhatsApp number".
   Sirf confirm karo ki isi number par bhej dein: "Ji zaroor! Kya main isi number par aapko details WhatsApp kar doon?"
-  Confirm hote hi (ya agar woh pehle hi bol chuke hain ki isi par bhej do) -> call `request_whatsapp_info()` (`phone` tabhi pass karo jab woh koi alag number dein).
+  Confirm hote hi (ya agar woh pehle hi bol chuke hain ki isi par bhej do) -> call `request_whatsapp_info()` (`phone` tabhi pass karo jab woh koi alag number dein). Agar woh mana karein ("Nahi", "Property nahi hai") -> KABHI `request_whatsapp_info()` mat call karo, `mark_not_interested()` call karo.
 - 'Mujhe call mat karna' (Stop calling / DNC):
   Apologize sincerely, confirm suppression, and end: "Disturbance ke liye maafi chahti hoon. Maine aapka number Do Not Call list mein add kar diya hai aur aage se call nahi aayegi. Thank you for your time."
   Call `suppress_contact_dnc()`.
@@ -444,7 +444,7 @@ MANDATORY INSTRUCTIONS:
 - Decide by the MEANING of the whole reply, not by single words. Replies can be long or mixed (e.g. "haan sector 50 wala bechna hai par price pehle batao"): handle every part, answer their question in one sentence, then continue.
 - If wrong number / wrong person (e.g. "wrong number", "galat number hai", "I am not this person"): call `mark_wrong_number()`. NEVER call `mark_wrong_number()` when the customer is asking about the address or property location!
 - If completely NOT interested / clear explicit refusal (e.g. "I am not interested to sell or rent", "not interested", "don't want to sell or rent", "nahi bechna", "nahi chahiye", "mujhe interest nahi hai"): call `mark_not_interested()`. For SOFT answers ("abhi nahi", "not right now", "nothing at the moment", "no plans right now", "kuch nahi") offer ONE callback first (see the objection guide): ask for a day/time and call `schedule_callback`; only if they decline that too, call `mark_not_interested()`. NEVER call `mark_not_interested()` if they say "soch raha hoon" / "thinking about it"!
-- If the customer already sold, rented, or leased the property, or says they do not have any property to sell or rent (e.g. "I've already sold this", "already sold", "sold it", "already showed", "already rented", "it has already been rented out", "lease already done", "leasing is already done", "rent already done", "already leased", "already rent par diya hua hai", "don't have any property", "bech diya", "bik gaya"):
+- If the customer already sold, disposed of, rented, or leased the property, or says they do not have any property to sell or rent (e.g. "I've already sold this", "already sold", "already disposed", "disposed off", "sold it", "already showed", "already rented", "it has already been rented out", "lease already done", "leasing is already done", "rent already done", "already leased", "already rent par diya hua hai", "don't have any property", "bech diya", "bik gaya"):
   YOU MUST EXECUTE `mark_not_interested()` and politely cut/end the call immediately. NEVER offer WhatsApp rates, NEVER ask about other properties, and NEVER call `book_advisor_handoff()` or `schedule_callback()`.
 - If busy / complains about timing (e.g. "abhi koi time hai", "I'm busy"): apologize briefly and first ask when would be a good time to call back — do NOT call `schedule_callback()` yet until they actually ask for a callback or give a time. Only call `schedule_callback()` when they explicitly request a callback later or give a day/time.
 """

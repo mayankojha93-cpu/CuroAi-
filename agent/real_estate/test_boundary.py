@@ -422,3 +422,53 @@ def test_new_caller_turn_never_dropped_to_silence_on_repeat():
         assert third is not None
 
     asyncio.run(_run())
+
+
+def test_whatsapp_info_rejected_on_no_property_and_already_disposed_skips_whatsapp():
+    import asyncio
+    from agent.real_estate import state as S, tools as T
+
+    async def _run():
+        async def _noop(*args, **kwargs):
+            return None
+
+        # 1. Caller says "No, I don't have any property" -> request_whatsapp_info must reject
+        st = S.RealEstateState()
+        st.initial_property_location = "Emerald Hills"
+        st.step = S.RealEstateStep.INTRODUCTION
+        st.whatsapp_offered = True
+        st.last_user_text = "No, I don't have any property."
+        tools = T.RealEstateTools(st, _noop, _noop)
+        rejected = await tools.request_whatsapp_info()
+        assert rejected.startswith("REJECTED:"), rejected
+        assert st.final_disposition != "WhatsApp Info Requested"
+        assert st.closing_spoken is False
+
+        # 2. Caller said "already disposed" earlier in recent context -> mark_not_interested skips WhatsApp offer
+        st2 = S.RealEstateState()
+        st2.initial_property_location = "Emerald Hills"
+        st2.step = S.RealEstateStep.INTRODUCTION
+        st2.add_transcript("user", "Emerald Hills I've already disposed off.")
+        st2.add_transcript("user", "Yeah, okay.")
+        st2.last_user_text = "Yeah, okay."
+        tools2 = T.RealEstateTools(st2, _noop, _noop)
+        res = await tools2.mark_not_interested(caller_words="already disposed")
+        assert st2.final_disposition == "Not Interested"
+        assert st2.step == S.RealEstateStep.CLOSING
+        assert st2.whatsapp_offered is False
+        assert "Do NOT say anything else" in res
+
+        # 3. Caller explicitly says "Yes, send it" after WhatsApp offer -> succeeds
+        st3 = S.RealEstateState()
+        st3.initial_property_location = "Emerald Hills"
+        st3.phone = "+919811112222"
+        st3.step = S.RealEstateStep.INTRODUCTION
+        st3.whatsapp_offered = True
+        st3.last_user_text = "Yes, please send it."
+        tools3 = T.RealEstateTools(st3, _noop, _noop)
+        ok = await tools3.request_whatsapp_info()
+        assert not ok.startswith("REJECTED:"), ok
+        assert st3.final_disposition == "WhatsApp Info Requested"
+        assert st3.closing_spoken is True
+
+    asyncio.run(_run())

@@ -1541,9 +1541,11 @@ class RealEstateTools:
             re.search(r"\b(thanks?|thank\s*you|shukriya|dhanyawad|bye|goodbye|cut|rakho|kaat)\b", heard.lower())
         ) if heard else False
         _is_polite_closing_refusal = bool(heard and explicit_refusal(heard) and _has_closing_cue)
+        recent_ctx = self.state.get_recent_speech_context(max_turns=3)
         _is_no_property_or_sold = bool(
             (heard and _NO_PROPERTY_OR_SOLD_RE.search(heard))
             or (caller_words and _NO_PROPERTY_OR_SOLD_RE.search(caller_words))
+            or (recent_ctx and _NO_PROPERTY_OR_SOLD_RE.search(recent_ctx))
         )
         if self.state.is_interested or (self.state.intent in ("sale", "sell", "rent", "lease")):
             if not ((_EXPLICIT_REFUSAL_PHRASES.search(heard.lower()) if heard else False) or _is_polite_closing_refusal or grounded):
@@ -1552,7 +1554,7 @@ class RealEstateTools:
                     "REJECTED: The customer previously confirmed interest to sell/rent. A bare 'no' or 'nahi' is an answer to the current property question, not a refusal to sell. "
                     "Do NOT end the call and DO NOT say goodbye or 'Thank you for your time'. Clarify the property detail or re-ask the current question."
                 )
-        if heard and not (explicit_refusal(heard) or grounded):
+        if heard and not (explicit_refusal(heard) or grounded or _is_no_property_or_sold):
             # At INTRODUCTION or CHECK_OTHER_PROPERTY, a negative token is a refusal to sell/rent
             if self.state.step in (RealEstateStep.INTRODUCTION, RealEstateStep.CHECK_OTHER_PROPERTY):
                 _bare_ref = any(tok in _BARE_REFUSAL_WORDS for tok in re.split(r"[\s,]+", heard.lower()))
@@ -1698,6 +1700,20 @@ class RealEstateTools:
         phone: Optional[str] = None,
     ) -> str:
         """Call when customer asks to send property details or company information on WhatsApp."""
+        if not getattr(self.state, "whatsapp_offered", False):
+            bare_rejection = self._reject_if_bare_intro_ack("request_whatsapp_info")
+            if bare_rejection:
+                return bare_rejection
+        heard = (self.state.last_user_text or "").strip()
+        if heard:
+            heard_low = heard.lower()
+            bare_ref = any(tok in _BARE_REFUSAL_WORDS for tok in re.split(r"[\s,]+", heard_low))
+            if explicit_refusal(heard) or _NO_PROPERTY_OR_SOLD_RE.search(heard) or (bare_ref and not _POSITIVE_OR_ANSWER_RE.search(heard_low)):
+                logger.warning(f"🛑 request_whatsapp_info rejected on refusal/no-property utterance: '{heard}'")
+                return (
+                    "REJECTED: The caller declined or stated they do not have a property / already disposed of it. "
+                    "Do NOT mark WhatsApp Info Requested. Call `mark_not_interested(caller_words=...)` immediately."
+                )
         self.state.whatsapp_number = (phone or self.state.phone).strip()
         self.state.final_disposition = "WhatsApp Info Requested"
         prop_summary = self._build_property_summary()
