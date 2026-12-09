@@ -519,6 +519,8 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
 
   // Retry policy modal state
   const [isRetryModalOpen, setIsRetryModalOpen] = useState(false);
+  const [isReportModalOpen, setIsReportModalOpen] = useState(false);
+  const [downloadingReportType, setDownloadingReportType] = useState<'all' | 'positive' | null>(null);
   const [editRetryAttempts, setEditRetryAttempts] = useState<number>(campaign.retry_attempts || 3);
   const [editRetryDelayMinutes, setEditRetryDelayMinutes] = useState<number>(campaign.retry_delay_minutes || 180);
   const [savingRetry, setSavingRetry] = useState(false);
@@ -1052,24 +1054,65 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
 
   const normStatus = normalizeStatus(currentCampaign.status);
 
-  const handleDownloadCsv = async () => {
+  const isPositiveReportDisposition = (disp?: string | null): boolean => {
+    const norm = (disp || '')
+      .replace(/[–—-]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase();
+    return (
+      norm === 'hot intent confirmed' ||
+      norm === 'engaged intent unclear' ||
+      norm === 'callback requested' ||
+      norm === 'whatsapp info requested' ||
+      norm === 'whatsapp requested'
+    );
+  };
+
+  const handleDownloadCsv = async (mode: 'all' | 'positive' = 'all') => {
+    setDownloadingReportType(mode);
     try {
       const reportData: CampaignReportRow[] = await fetchCampaignReport(currentCampaign.id);
-      const csvContent = generateCampaignAuditedReportCsv(reportData, currentCampaign.pipeline);
+      const rows =
+        mode === 'positive'
+          ? reportData
+              .filter((r) => isPositiveReportDisposition(r.final_disposition))
+              .map((r, idx) => ({ ...r, sno: idx + 1 }))
+          : reportData
+              .filter((r) => Number(r.attempts_count || 0) > 0)
+              .map((r, idx) => ({ ...r, sno: idx + 1 }));
+
+      if (rows.length === 0) {
+        setActionNotification({
+          type: 'error',
+          message:
+            mode === 'positive'
+              ? 'No positive leads found yet (Hot Intent Confirmed, Engaged Intent Unclear, Callback Requested, or WhatsApp Info Requested).'
+              : 'No called leads found in this campaign yet.',
+        });
+        setIsReportModalOpen(false);
+        return;
+      }
+
+      const csvContent = generateCampaignAuditedReportCsv(rows, currentCampaign.pipeline);
       const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.setAttribute('href', url);
-      link.setAttribute('download', `${currentCampaign.name.replace(/\s+/g, '_')}_Report.csv`);
+      const suffix = mode === 'positive' ? 'Positive_Leads_Report.csv' : 'Report.csv';
+      link.setAttribute('download', `${currentCampaign.name.replace(/\s+/g, '_')}_${suffix}`);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
+      setIsReportModalOpen(false);
     } catch (err: any) {
       setActionNotification({
         type: 'error',
         message: err.message || 'Failed to download report CSV.',
       });
+    } finally {
+      setDownloadingReportType(null);
     }
   };
 
@@ -1243,7 +1286,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
           {/* If COMPLETED: ONLY show Download Report (CSV) */}
           {normStatus === 'COMPLETED' ? (
             <button
-              onClick={handleDownloadCsv}
+              onClick={() => setIsReportModalOpen(true)}
               style={{
                 display: 'flex',
                 alignItems: 'center',
@@ -1541,7 +1584,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
 
               {/* Report (CSV) button */}
               <button
-                onClick={handleDownloadCsv}
+                onClick={() => setIsReportModalOpen(true)}
                 style={{
                   display: 'flex',
                   alignItems: 'center',
@@ -2936,6 +2979,142 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
                     <span>Save Retry Policy</span>
                   </>
                 )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Report Download Options Modal */}
+      {isReportModalOpen && (
+        <div
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            background: 'rgba(0, 0, 0, 0.75)',
+            backdropFilter: 'blur(4px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1000,
+            padding: 16,
+          }}
+          onClick={() => !downloadingReportType && setIsReportModalOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: '#0E121B',
+              border: '1px solid rgba(255, 255, 255, 0.14)',
+              borderRadius: 14,
+              padding: '24px 28px',
+              width: '100%',
+              maxWidth: 480,
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.8)',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <div
+                  style={{
+                    width: 40,
+                    height: 40,
+                    borderRadius: 10,
+                    background: 'rgba(56, 189, 248, 0.14)',
+                    border: '1px solid rgba(56, 189, 248, 0.3)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: '#38BDF8',
+                  }}
+                >
+                  <Download size={18} />
+                </div>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 700, color: '#FFFFFF' }}>
+                    Download Campaign Report
+                  </h3>
+                  <div style={{ fontSize: '0.78rem', color: '#94A3B8', marginTop: 2 }}>
+                    Choose which leads to include in the CSV export
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={!!downloadingReportType}
+                onClick={() => setIsReportModalOpen(false)}
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  color: '#94A3B8',
+                  cursor: downloadingReportType ? 'not-allowed' : 'pointer',
+                  padding: 4,
+                }}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <button
+                type="button"
+                disabled={!!downloadingReportType}
+                onClick={() => handleDownloadCsv('all')}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  padding: '14px 16px',
+                  borderRadius: 10,
+                  background: '#161B26',
+                  border: '1px solid rgba(255, 255, 255, 0.1)',
+                  color: '#FFFFFF',
+                  textAlign: 'left',
+                  cursor: downloadingReportType ? 'wait' : 'pointer',
+                }}
+              >
+                <div>
+                  <div style={{ fontSize: '0.92rem', fontWeight: 600 }}>All Called Leads (Full Report)</div>
+                  <div style={{ fontSize: '0.78rem', color: '#94A3B8', marginTop: 3 }}>
+                    Export all called contacts and dispositions (excludes uncalled leads)
+                  </div>
+                </div>
+                <span style={{ fontSize: '0.8rem', fontWeight: 600, color: '#38BDF8', flexShrink: 0, marginLeft: 12 }}>
+                  {downloadingReportType === 'all' ? 'Downloading...' : 'Download'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                disabled={!!downloadingReportType}
+                onClick={() => handleDownloadCsv('positive')}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  padding: '14px 16px',
+                  borderRadius: 10,
+                  background: 'rgba(16, 185, 129, 0.08)',
+                  border: '1px solid rgba(16, 185, 129, 0.28)',
+                  color: '#FFFFFF',
+                  textAlign: 'left',
+                  cursor: downloadingReportType ? 'wait' : 'pointer',
+                }}
+              >
+                <div>
+                  <div style={{ fontSize: '0.92rem', fontWeight: 600, color: '#34D399' }}>
+                    Positive Leads Only
+                  </div>
+                  <div style={{ fontSize: '0.78rem', color: '#94A3B8', marginTop: 3 }}>
+                    Hot Intent Confirmed, Engaged Intent Unclear, Callback Requested &amp; WhatsApp Info Requested
+                  </div>
+                </div>
+                <span style={{ fontSize: '0.8rem', fontWeight: 600, color: '#34D399', flexShrink: 0, marginLeft: 12 }}>
+                  {downloadingReportType === 'positive' ? 'Downloading...' : 'Download'}
+                </span>
               </button>
             </div>
           </div>
