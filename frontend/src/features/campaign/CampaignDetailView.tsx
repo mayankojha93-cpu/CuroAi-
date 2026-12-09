@@ -524,6 +524,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
   const [savingRetry, setSavingRetry] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const contactsReqSeqRef = useRef(0);
 
   useEffect(() => {
     setCurrentCampaign(campaign);
@@ -531,7 +532,36 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
     setEditRetryDelayMinutes(campaign.retry_delay_minutes || 180);
   }, [campaign]);
 
+  const fetchContactsWithGuard = async (silent = false) => {
+    const seq = ++contactsReqSeqRef.current;
+    if (!silent) setLoadingContacts(true);
+    try {
+      const hasClientFilter = contactFilter !== 'ALL' || attemptFilter !== 'ALL';
+      const contactsPageData = await fetchCampaignContactsPage(currentCampaign.id, {
+        limit: hasClientFilter ? 1000 : CONTACTS_PAGE_SIZE,
+        offset: hasClientFilter ? 0 : (contactsPage - 1) * CONTACTS_PAGE_SIZE,
+        search: contactSearchTerm,
+      });
+      if (seq !== contactsReqSeqRef.current) return;
+      setContacts(contactsPageData.contacts || []);
+      setContactsTotal(contactsPageData.total || 0);
+      if (contactsPageData.attemptStats) {
+        setBackendAttemptStats(contactsPageData.attemptStats);
+      }
+    } catch {
+      if (seq === contactsReqSeqRef.current && !silent) {
+        setContacts([]);
+        setContactsTotal(0);
+      }
+    } finally {
+      if (seq === contactsReqSeqRef.current && !silent) {
+        setLoadingContacts(false);
+      }
+    }
+  };
+
   const loadData = async (silent = false) => {
+    const seq = ++contactsReqSeqRef.current;
     if (!silent) setLoadingContacts(true);
     try {
       const hasClientFilter = contactFilter !== 'ALL' || attemptFilter !== 'ALL';
@@ -549,10 +579,12 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
         setCurrentCampaign(freshCampaign);
       }
       setCalls(callsData || []);
-      setContacts(contactsPageData.contacts || []);
-      setContactsTotal(contactsPageData.total || 0);
-      if (contactsPageData.attemptStats) {
-        setBackendAttemptStats(contactsPageData.attemptStats);
+      if (seq === contactsReqSeqRef.current) {
+        setContacts(contactsPageData.contacts || []);
+        setContactsTotal(contactsPageData.total || 0);
+        if (contactsPageData.attemptStats) {
+          setBackendAttemptStats(contactsPageData.attemptStats);
+        }
       }
       if (dispData) {
         setDispositionData(dispData);
@@ -560,24 +592,26 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
     } catch {
       if (!silent) {
         setCalls([]);
-        setContacts([]);
-        setContactsTotal(0);
+        if (seq === contactsReqSeqRef.current) {
+          setContacts([]);
+          setContactsTotal(0);
+        }
       }
     } finally {
-      if (!silent) setLoadingContacts(false);
+      if (seq === contactsReqSeqRef.current && !silent) setLoadingContacts(false);
     }
   };
 
   useEffect(() => {
-    setContactsPage(1);
-  }, [currentCampaign.id, contactSearchTerm, contactFilter, attemptFilter]);
+    loadData();
+  }, [currentCampaign.id]);
 
   useEffect(() => {
     const t = setTimeout(() => {
-      loadData();
+      fetchContactsWithGuard();
     }, contactSearchTerm ? 250 : 0);
     return () => clearTimeout(t);
-  }, [currentCampaign.id, contactsPage, contactSearchTerm, contactFilter, attemptFilter]);
+  }, [contactsPage, contactSearchTerm, contactFilter, attemptFilter]);
 
   // Auto-refresh Attempt Progress, Dispositions, and Contacts every 8s while campaign is RUNNING
   useEffect(() => {
@@ -749,14 +783,22 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
 
   // Filtered contacts matching search and status filter
   const filteredContacts = useMemo(() => {
+    const q = contactSearchTerm.trim().toLowerCase();
+    const qDigits = q.replace(/\D/g, '');
+    const qPhone = qDigits.length >= 4 ? (qDigits.length > 10 ? qDigits.slice(-10) : qDigits) : '';
     return contacts.filter((c) => {
       const phone = c.contact_phone || '';
+      const phoneDigits = phone.replace(/\D/g, '');
       const name = c.contact_name || '';
       const disp = c.final_disposition || c.current_disposition || '';
+      const addr = ((c as any).address || c.contact_ref || '') as string;
       const matchesSearch =
-        phone.toLowerCase().includes(contactSearchTerm.toLowerCase()) ||
-        name.toLowerCase().includes(contactSearchTerm.toLowerCase()) ||
-        disp.toLowerCase().includes(contactSearchTerm.toLowerCase());
+        !q ||
+        phone.toLowerCase().includes(q) ||
+        (qPhone && phoneDigits.includes(qPhone)) ||
+        name.toLowerCase().includes(q) ||
+        addr.toLowerCase().includes(q) ||
+        disp.toLowerCase().includes(q);
 
       const norm = normalizeContactStatus(c.call_status, c.final_disposition, c.attempts);
       const matchesFilter =
@@ -2128,7 +2170,10 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
                 type="text"
                 placeholder="Search by phone or name..."
                 value={contactSearchTerm}
-                onChange={(e) => setContactSearchTerm(e.target.value)}
+                onChange={(e) => {
+                  setContactsPage(1);
+                  setContactSearchTerm(e.target.value);
+                }}
                 style={{
                   width: '100%',
                   padding: '9px 16px 9px 40px',
