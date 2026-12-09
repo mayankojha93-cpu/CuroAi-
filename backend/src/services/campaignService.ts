@@ -988,14 +988,26 @@ export class CampaignService {
     const isRealEstate = campaign?.pipeline === 'real_estate';
     const limit = options?.limit && options.limit > 0 ? Math.min(options.limit, 2000) : null;
     const offset = options?.offset && options.offset >= 0 ? options.offset : 0;
-    const search = options?.search?.trim() ? `%${options.search.trim()}%` : null;
+    const rawSearch = options?.search?.trim() || '';
+    const search = rawSearch ? `%${rawSearch}%` : null;
+    const digitsOnly = rawSearch.replace(/\D/g, '');
+    const phoneDigitsSearch = digitsOnly.length >= 4
+      ? `%${digitsOnly.length > 10 ? digitsOnly.slice(-10) : digitsOnly}%`
+      : null;
 
     if (isRealEstate) {
       const params: any[] = [campaignId];
       let searchClause = '';
       if (search) {
         params.push(search);
-        searchClause = ` AND (COALESCE(rl.owner_name, '') ILIKE $2 OR COALESCE(rl.phone, '') ILIKE $2 OR COALESCE(rl.property_location, '') ILIKE $2)`;
+        const sIdx = params.length;
+        if (phoneDigitsSearch) {
+          params.push(phoneDigitsSearch);
+          const pIdx = params.length;
+          searchClause = ` AND (COALESCE(rl.owner_name, '') ILIKE $${sIdx} OR COALESCE(rl.phone, '') ILIKE $${sIdx} OR COALESCE(rl.property_location, '') ILIKE $${sIdx} OR COALESCE(rl.current_disposition, '') ILIKE $${sIdx} OR COALESCE(latest_call.final_disposition, '') ILIKE $${sIdx} OR REGEXP_REPLACE(COALESCE(rl.phone, ''), '[^0-9]', '', 'g') ILIKE $${pIdx})`;
+        } else {
+          searchClause = ` AND (COALESCE(rl.owner_name, '') ILIKE $${sIdx} OR COALESCE(rl.phone, '') ILIKE $${sIdx} OR COALESCE(rl.property_location, '') ILIKE $${sIdx} OR COALESCE(rl.current_disposition, '') ILIKE $${sIdx} OR COALESCE(latest_call.final_disposition, '') ILIKE $${sIdx})`;
+        }
       }
       let limitClause = '';
       if (limit !== null) {
@@ -1074,7 +1086,14 @@ export class CampaignService {
     let searchClause = '';
     if (search) {
       params.push(search);
-      searchClause = ` AND (COALESCE(cu.name, '') ILIKE $2 OR COALESCE(cu.phone, '') ILIKE $2 OR COALESCE(cu.subs_del_no, '') ILIKE $2)`;
+      const sIdx = params.length;
+      if (phoneDigitsSearch) {
+        params.push(phoneDigitsSearch);
+        const pIdx = params.length;
+        searchClause = ` AND (COALESCE(cu.name, '') ILIKE $${sIdx} OR COALESCE(cu.phone, '') ILIKE $${sIdx} OR COALESCE(cu.subs_del_no, '') ILIKE $${sIdx} OR COALESCE(cu.current_disposition, '') ILIKE $${sIdx} OR COALESCE(latest_call.final_disposition, '') ILIKE $${sIdx} OR REGEXP_REPLACE(COALESCE(cu.phone, ''), '[^0-9]', '', 'g') ILIKE $${pIdx})`;
+      } else {
+        searchClause = ` AND (COALESCE(cu.name, '') ILIKE $${sIdx} OR COALESCE(cu.phone, '') ILIKE $${sIdx} OR COALESCE(cu.subs_del_no, '') ILIKE $${sIdx} OR COALESCE(cu.current_disposition, '') ILIKE $${sIdx} OR COALESCE(latest_call.final_disposition, '') ILIKE $${sIdx})`;
+      }
     }
     let limitClause = '';
     if (limit !== null) {
