@@ -23,11 +23,12 @@ class LogisticsTools:
             call_status: One of 'connected', 'no_answer', 'busy_callback', 'wrong_person'.
             callback_time: When to call back if busy or unavailable.
         """
-        if call_status in ("connected", "no_answer", "busy_callback", "wrong_person"):
-            self.state.call_status = call_status
+        norm_status = (call_status or "").strip().lower()
+        if norm_status in ("connected", "no_answer", "busy_callback", "wrong_person"):
+            self.state.call_status = norm_status
         if callback_time:
             self.state.callback_time = callback_time.strip()
-        if call_status == "wrong_person":
+        if norm_status == "wrong_person":
             self.state.escalate_to_human = "yes"
         self.state.advance_state_from_fields()
         logger.info(f"[TOOL] record_call_status: status={self.state.call_status}, callback={self.state.callback_time}")
@@ -55,24 +56,28 @@ class LogisticsTools:
             issue_details: Any problem or shortage/damage details.
             money_demanded_amount: Amount demanded by labour/union if any.
         """
-        if unloaded in ("yes", "no", "on_the_way", "unknown"):
-            self.state.unloaded = unloaded
+        norm_unloaded = (unloaded or "").strip().lower()
+        norm_reason = (unloading_delay_reason or "").strip().lower()
+        norm_pod = (pod_signed_received or "").strip().lower()
+        norm_shortage = (shortage_or_damage_reported or "").strip().lower()
+        if norm_unloaded in ("yes", "no", "on_the_way", "unknown"):
+            self.state.unloaded = norm_unloaded
         if current_location:
             self.state.current_location = current_location.strip()
-        if unloading_delay_reason and unloading_delay_reason.strip() != "none":
-            self.state.unloading_delay_reason = unloading_delay_reason.strip()
+        if norm_reason and norm_reason != "none":
+            self.state.unloading_delay_reason = norm_reason
         if waiting_hours:
             self.state.waiting_hours = waiting_hours.strip()
-        if pod_signed_received in ("yes", "no"):
-            self.state.pod_signed_received = pod_signed_received
-        if shortage_or_damage_reported == "yes":
+        if norm_pod in ("yes", "no"):
+            self.state.pod_signed_received = norm_pod
+        if norm_shortage == "yes":
             self.state.shortage_or_damage_reported = "yes"
         if issue_details:
             self.state.issue_details = issue_details.strip()
         if money_demanded_amount:
             self.state.money_demanded_amount = money_demanded_amount.strip()
             self.state.escalate_to_human = "yes"
-        if self.state.shortage_or_damage_reported == "yes" or unloading_delay_reason in (
+        if self.state.shortage_or_damage_reported == "yes" or norm_reason in (
             "shortage_damage", "union_charges", "breakdown", "documents"
         ):
             self.state.escalate_to_human = "yes"
@@ -94,14 +99,18 @@ class LogisticsTools:
             driver_accepted_next_assignment: 'yes', 'no', or 'needs_discussion'.
             driver_departure_eta: When the driver expects to leave for the next trip.
         """
-        if next_assignment_communicated in ("yes", "no"):
-            self.state.next_assignment_communicated = next_assignment_communicated
-        if driver_accepted_next_assignment in ("yes", "no", "needs_discussion"):
-            self.state.driver_accepted_next_assignment = driver_accepted_next_assignment
-            if driver_accepted_next_assignment in ("no", "needs_discussion"):
+        norm_comm = (next_assignment_communicated or "").strip().lower()
+        norm_acc = (driver_accepted_next_assignment or "").strip().lower()
+        if norm_comm in ("yes", "no"):
+            self.state.next_assignment_communicated = norm_comm
+        if norm_acc in ("yes", "no", "needs_discussion"):
+            self.state.driver_accepted_next_assignment = norm_acc
+            if norm_acc in ("no", "needs_discussion"):
                 self.state.escalate_to_human = "yes"
         if driver_departure_eta:
             self.state.driver_departure_eta = driver_departure_eta.strip()
+        if self.state.unloaded == "unknown" and (self.state.next_assignment_communicated == "yes" or self.state.driver_departure_eta):
+            self.state.unloaded = "yes"
         self.state.advance_state_from_fields()
         logger.info(
             f"[TOOL] record_next_assignment: accepted={self.state.driver_accepted_next_assignment}, eta={self.state.driver_departure_eta}"
@@ -147,6 +156,9 @@ class LogisticsTools:
         Args:
             closing_message: Final polite Hindi sentence to speak before hanging up.
         """
+        if self.state.unloaded == "unknown" and (self.state.driver_departure_eta or self.state.next_assignment_communicated == "yes"):
+            self.state.unloaded = "yes"
+            self.state.advance_state_from_fields()
         if (
             self.state.call_status not in ("busy_callback", "wrong_person", "no_answer")
             and self.state.priority != "urgent"
