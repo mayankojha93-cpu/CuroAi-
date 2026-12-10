@@ -399,7 +399,9 @@ class LLMOutputGuard(FrameProcessor):
                         logger.error(f"Recovered tool {fn_name} failed: {e}", exc_info=True)
                 else:
                     logger.warning(f"⚠️ Stripped unknown leaked tool call from LLM text: {fn_name}({kwargs})")
-            if not full_text and leaked_calls and not self.state.hangup_started and not self.state.closing_spoken:
+            if self.state.hangup_started or self.state.closing_spoken:
+                full_text = ""
+            elif not full_text and leaked_calls:
                 full_text = _fallback_question_for_state(self.state)
             if full_text:
                 if self.state.last_activity_time > 0:
