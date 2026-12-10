@@ -1,9 +1,10 @@
+import ast
 import asyncio
 import inspect
 import re
 import time
 import typing
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from pipecat.adapters.llm.schemas.function_schema import FunctionSchema
 from pipecat.adapters.llm.schemas.tools_schema import ToolsSchema
@@ -27,12 +28,143 @@ from .prompts import build_system_prompt
 from .state import LogisticsState
 
 _TOOL_LEAK_RE = re.compile(r"<function=[^>]+>.*?(?:</function>|$)", re.S | re.I)
+_CTRL_TOKEN_RE = re.compile(r"<ctrl\d+>", re.I)
+_CALL_BRACE_LEAK_RE = re.compile(r"(?:<call:[^>]+>.*?(?:</call>|$)|call:[a-zA-Z_.:]+\{[^}]*\})", re.S | re.I)
+_DEFAULT_API_START_RE = re.compile(r"(?:call_code\s*:\s*print\s*\(\s*)?default_api\.([a-zA-Z_]\w*)\s*\(", re.I)
+
+
+def _find_matching_paren(text: str, open_idx: int) -> int:
+    """Return index of matching ')' for '(' at open_idx, respecting quotes, or -1."""
+    depth = 0
+    quote: Optional[str] = None
+    escaped = False
+    for idx in range(open_idx, len(text)):
+        ch = text[idx]
+        if escaped:
+            escaped = False
+            continue
+        if quote:
+            if ch == "\\":
+                escaped = True
+            elif ch == quote:
+                quote = None
+            continue
+        if ch in ("'", '"'):
+            quote = ch
+        elif ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth == 0:
+                return idx
+    return -1
+
+
+def _parse_default_api_call(call_expr: str) -> Optional[Tuple[str, Dict[str, Any]]]:
+    """Safely parse `default_api.fn(k=v, ...)` into (fn_name, kwargs) via ast."""
+    try:
+        tree = ast.parse(call_expr.strip(), mode="eval")
+        node = tree.body
+        if not isinstance(node, ast.Call):
+            return None
+        if not isinstance(node.func, ast.Attribute):
+            return None
+        fn_name = node.func.attr
+        kwargs: Dict[str, Any] = {}
+        for kw in node.keywords:
+            if kw.arg is None:
+                continue
+            try:
+                kwargs[kw.arg] = ast.literal_eval(kw.value)
+            except Exception:
+                continue
+        return fn_name, kwargs
+    except Exception:
+        return None
+
+
+def _extract_and_strip_leaked_tools(text: str) -> Tuple[str, List[Tuple[str, Dict[str, Any]]]]:
+    """Strip Gemini/OpenRouter leaked tool-call syntax and extract any default_api calls."""
+    raw = text or ""
+    recovered: List[Tuple[str, Dict[str, Any]]] = []
+    spans: List[Tuple[int, int]] = []
+
+    pos = 0
+    while True:
+        m = _DEFAULT_API_START_RE.search(raw, pos)
+        if not m:
+            break
+        match_start = m.start()
+        prefix = raw[match_start:m.end()]
+        # Inner '(' is always the last character of the regex match
+        inner_open = m.end() - 1
+        inner_close = _find_matching_paren(raw, inner_open)
+        if inner_close == -1:
+            # Unclosed leak at end of truncated generation -> strip to end
+            spans.append((match_start, len(raw)))
+            break
+
+        # Extract the `default_api.fn(...)` substring for AST parsing
+        api_idx = raw.find("default_api.", match_start, inner_open)
+        if api_idx != -1:
+            parsed = _parse_default_api_call(raw[api_idx : inner_close + 1])
+            if parsed:
+                recovered.append(parsed)
+
+        span_end = inner_close + 1
+        # If wrapped in `call_code:print(...)`, consume the outer closing ')'
+        if "print" in prefix.lower():
+            outer_open = raw.find("(", match_start, api_idx if api_idx != -1 else inner_open)
+            if outer_open != -1:
+                outer_close = _find_matching_paren(raw, outer_open)
+                if outer_close != -1:
+                    span_end = outer_close + 1
+
+        spans.append((match_start, span_end))
+        pos = span_end
+
+    if spans:
+        parts: List[str] = []
+        cursor = 0
+        for s, e in spans:
+            if s > cursor:
+                parts.append(raw[cursor:s])
+            cursor = e
+        if cursor < len(raw):
+            parts.append(raw[cursor:])
+        cleaned = "".join(parts)
+    else:
+        cleaned = raw
+
+    cleaned = _TOOL_LEAK_RE.sub("", cleaned)
+    cleaned = _CALL_BRACE_LEAK_RE.sub("", cleaned)
+    cleaned = _CTRL_TOKEN_RE.sub("", cleaned)
+    cleaned = re.sub(r"\bcall_code\s*:\s*", "", cleaned, flags=re.I)
+    cleaned = re.sub(r"\s{2,}", " ", cleaned).strip()
+    return cleaned, recovered
 
 
 def clean_tts_text(text: str) -> str:
-    cleaned = _TOOL_LEAK_RE.sub("", text or "")
-    cleaned = re.sub(r"\s{2,}", " ", cleaned).strip()
+    cleaned, _ = _extract_and_strip_leaked_tools(text)
     return cleaned
+
+
+def _fallback_question_for_state(state: LogisticsState) -> str:
+    """Return a short Hindi follow-up if an LLM turn only emitted leaked tool code."""
+    state.advance_state_from_fields()
+    if state.unloaded == "yes":
+        if not state.current_location:
+            return "बढ़िया भैया। गाड़ी अभी कहाँ है?"
+        if state.pod_signed_received == "unknown":
+            return "माल की रसीद या POD पर पार्टी की सील-साइन मिल गई?"
+        if state.next_assignment_communicated != "yes":
+            next_assign = state.next_assignment or "खाली होने के बाद ऑपरेशन टीम अगली ट्रिप बता देगी।"
+            return f"ठीक है भैया, अब आपकी अगली ट्रिप का प्लान बता देती हूँ। {next_assign}। समझ आ गया या दोबारा बता दूँ?"
+        if not state.driver_departure_eta:
+            return "ठीक है, तो आप कब तक निकल पाएंगे?"
+    elif state.unloaded == "no" and not state.unloading_delay_reason:
+        return "कोई बात नहीं भैया, क्या वजह है? लाइन में लगे हैं या कोई और दिक्कत?"
+    return ""
 
 
 _WAIT_PATTERNS = (
@@ -216,13 +348,20 @@ class SpeechInjector(FrameProcessor):
 
 
 class LLMOutputGuard(FrameProcessor):
-    """Buffers LLM response text per turn, strips leaked tool tags, and logs assistant turns."""
+    """Buffers LLM response text per turn, strips/recovers leaked tool tags, and logs assistant turns."""
 
-    def __init__(self, state: LogisticsState, log_dialogue: Callable[[str, str], None], context: Optional[Any] = None):
+    def __init__(
+        self,
+        state: LogisticsState,
+        log_dialogue: Callable[[str, str], None],
+        context: Optional[Any] = None,
+        tool_map: Optional[Dict[str, Callable[..., Any]]] = None,
+    ):
         super().__init__()
         self.state = state
         self.log_dialogue = log_dialogue
         self.context = context
+        self.tool_map: Dict[str, Callable[..., Any]] = tool_map or {}
         self._buffer: List[str] = []
         self._in_response = False
 
@@ -247,8 +386,21 @@ class LLMOutputGuard(FrameProcessor):
         elif isinstance(frame, LLMFullResponseEndFrame):
             self._in_response = False
             self.state.llm_busy_since = 0.0
-            full_text = clean_tts_text("".join(self._buffer))
+            raw_text = "".join(self._buffer)
             self._buffer = []
+            full_text, leaked_calls = _extract_and_strip_leaked_tools(raw_text)
+            for fn_name, kwargs in leaked_calls:
+                fn = self.tool_map.get(fn_name)
+                if fn:
+                    try:
+                        logger.warning(f"🔧 Recovered leaked tool call from LLM text: {fn_name}({kwargs})")
+                        await fn(**kwargs)
+                    except Exception as e:
+                        logger.error(f"Recovered tool {fn_name} failed: {e}", exc_info=True)
+                else:
+                    logger.warning(f"⚠️ Stripped unknown leaked tool call from LLM text: {fn_name}({kwargs})")
+            if not full_text and leaked_calls and not self.state.hangup_started and not self.state.closing_spoken:
+                full_text = _fallback_question_for_state(self.state)
             if full_text:
                 if self.state.last_activity_time > 0:
                     lat = time.time() - self.state.last_activity_time
