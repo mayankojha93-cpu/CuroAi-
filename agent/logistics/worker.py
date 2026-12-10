@@ -425,6 +425,7 @@ async def _run_logistics_pipeline(
         ]
         for svc in llm_services:
             session.register_tools_on(svc, tool_fns)
+        guard.tool_map = {fn.__name__: fn for fn in tool_fns}
 
         processors = [
             transport.input(),
