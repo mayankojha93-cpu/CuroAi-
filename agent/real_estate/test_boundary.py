@@ -472,3 +472,46 @@ def test_whatsapp_info_rejected_on_no_property_and_already_disposed_skips_whatsa
         assert st3.closing_spoken is True
 
     asyncio.run(_run())
+
+
+def test_schedule_callback_rejects_ambiguous_stt_like_9_minat():
+    import asyncio
+    from agent.real_estate import state as S, tools as T
+
+    async def _run():
+        async def _noop(*args, **kwargs):
+            return None
+
+        # 1. Garbled STT "9 minat." after Dual-Demand Hook -> must reject, not mark Callback Requested
+        st = S.RealEstateState()
+        st.initial_property_location = "Emerald Hills"
+        st.step = S.RealEstateStep.INTRODUCTION
+        st.intro_completed = True
+        st.last_bot_utterance = "Would you be open to selling or renting out your flat if you received a good offer?"
+        st.last_user_text = "9 minat."
+        tools = T.RealEstateTools(st, _noop, _noop)
+        rejected = await tools.schedule_callback(time_slot="9 minutes")
+        assert rejected.startswith("REJECTED:"), rejected
+        assert st.final_disposition != "Callback Requested"
+        assert st.closing_spoken is False
+
+        # 2. Real callback request -> succeeds
+        st2 = S.RealEstateState()
+        st2.step = S.RealEstateStep.INTRODUCTION
+        st2.last_user_text = "Call me tomorrow at 5 PM."
+        tools2 = T.RealEstateTools(st2, _noop, _noop)
+        ok = await tools2.schedule_callback(preferred_day="Tomorrow", time_slot="5 PM")
+        assert not ok.startswith("REJECTED:"), ok
+        assert st2.final_disposition == "Callback Requested"
+
+        # 3. Short reply after agent explicitly asked for callback time -> succeeds
+        st3 = S.RealEstateState()
+        st3.step = S.RealEstateStep.ASK_SHARE_DETAILS
+        st3.last_bot_utterance = "What day and time would be convenient for me to call you back?"
+        st3.last_user_text = "5"
+        tools3 = T.RealEstateTools(st3, _noop, _noop)
+        ok2 = await tools3.schedule_callback(time_slot="5")
+        assert not ok2.startswith("REJECTED:"), ok2
+        assert st3.final_disposition == "Callback Requested"
+
+    asyncio.run(_run())

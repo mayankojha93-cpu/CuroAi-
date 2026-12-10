@@ -1608,14 +1608,23 @@ class RealEstateTools:
         if bare_rejection:
             return bare_rejection
         heard = (self.state.last_user_text or "").strip()
-        if "?" in heard and not any(
-            w in heard.lower()
-            for w in ("call", "later", "back", "baad", "busy", "tomorrow", "evening", "morning", "afternoon", "today", "kal", "aaj", "baje", "pm", "am")
-        ):
-            logger.warning(f"🛑 schedule_callback rejected on non-callback question: '{heard}'")
+        _cb_cues = re.compile(
+            r"\b(call|later|back|baad|busy|meeting|driv(?:e|ing)|office|tomorrow|today|evening|morning|afternoon|night|"
+            r"kal|aaj|subah|shaam|sham|dopahar|raat|baje|pm|am|hours?|ghante?|weekend|"
+            r"mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)\b|"
+            r"(कॉल|फोन|बाद|व्यस्त|मीटिंग|कल|आज|सुबह|शाम|दोपहर|रात|बजे|घंटे)",
+            re.I,
+        )
+        last_bot = f"{getattr(self.state, 'last_bot_utterance', '') or ''} {getattr(self.state, 'last_agent_question', '') or ''}".lower()
+        asked_for_cb = any(
+            k in last_bot
+            for k in ("callback", "call you back", "day and time", "convenient time", "din aur time", "kab call", "time theek", "call back")
+        )
+        if heard and not _cb_cues.search(heard) and (not asked_for_cb or "?" in heard):
+            logger.warning(f"🛑 schedule_callback rejected (no callback/time cue): '{heard}'")
             return (
-                f"REJECTED: The caller asked '{heard}' and did NOT request a callback. "
-                "Do NOT end the call. Answer/clarify briefly and return to the previous question."
+                f"REJECTED: The caller's words ('{heard}') did NOT clearly request a callback or give a callback day/time. "
+                "Do NOT end the call. Ask them to clarify politely and return to the current question."
             )
         slot = f"{preferred_day or ''} {time_slot or ''}".strip() or "General"
         self.state.callback_time_slot = slot
