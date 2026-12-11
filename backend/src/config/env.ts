@@ -60,6 +60,7 @@ const envSchema = z.object({
   EXOTEL_TOKEN: z.string().optional().default(''),  // API token for Basic Auth on call-details API
   EXOTEL_USE_WSS: z.string().optional().default('true'),
   EXOTEL_STREAM_URL: z.string().optional().default(''),
+  EXOTEL_RING_TIMEOUT_SECONDS: z.string().optional().default('30'),
   PUBLIC_WEBHOOK_URL: z.string().optional().default(''),
   EXOTEL_BRIDGE_HOST: z.string().optional().default('127.0.0.1'),
   EXOTEL_BRIDGE_PORT: z.string().optional().default('8088'),

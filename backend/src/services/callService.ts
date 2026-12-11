@@ -1157,6 +1157,11 @@ export class CallService {
 
     if (inFlight.rows.length === 0) return;
 
+    const configuredRingTimeout = Number(env.EXOTEL_RING_TIMEOUT_SECONDS ?? 30);
+    const ringTimeoutGraceSeconds = (Number.isFinite(configuredRingTimeout) && configuredRingTimeout > 0
+      ? Math.round(configuredRingTimeout)
+      : 30) + 10;
+
     for (const call of inFlight.rows) {
       const ageSeconds = Math.round((Date.now() - new Date(call.created_at).getTime()) / 1000);
 
@@ -1174,7 +1179,7 @@ export class CallService {
 
       // If call is still dialing / ringing:
       if (call.status === 'initiated' || call.status === 'dialing') {
-        if (carrierStatus === 'in-progress' && ageSeconds < 65) {
+        if (carrierStatus === 'in-progress' && ageSeconds < ringTimeoutGraceSeconds) {
           // Still ringing within normal ringing timeout
           continue;
         }
@@ -1215,8 +1220,8 @@ export class CallService {
           continue;
         }
 
-        // Callee did not answer or carrier says no-answer, or ringing timed out (>65s)
-        if (carrierStatus !== 'completed' && (carrierStatus === 'no-answer' || ageSeconds >= 65)) {
+        // Callee did not answer or carrier says no-answer, or ringing timed out
+        if (carrierStatus !== 'completed' && (carrierStatus === 'no-answer' || ageSeconds >= ringTimeoutGraceSeconds)) {
           await query(
             `UPDATE calls
              SET status = 'no_answer',
