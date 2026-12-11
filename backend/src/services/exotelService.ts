@@ -6,6 +6,7 @@ export interface ExotelWssCallParams {
   phone: string;
   callerId?: string;
   streamUrl?: string;
+  ringTimeoutSeconds?: number;
 }
 
 export interface ExotelCallResult {
@@ -96,8 +97,13 @@ export async function initiateExotelWssCall(params: ExotelWssCallParams): Promis
   const httpBase = streamBase.replace(/^ws:/, 'http:').replace(/^wss:/, 'https:');
   const callbackUrl = `${httpBase}/api/exotel/recording-callback`;
 
+  const parsedRingTimeout = Number(params.ringTimeoutSeconds ?? env.EXOTEL_RING_TIMEOUT_SECONDS ?? 30);
+  const ringTimeoutSeconds = Number.isFinite(parsedRingTimeout) && parsedRingTimeout > 0
+    ? Math.round(parsedRingTimeout)
+    : 30;
+
   logger.info(
-    { callId: params.callId, dialable, callerId, streamUrl },
+    { callId: params.callId, dialable, callerId, streamUrl, ringTimeoutSeconds },
     `📞 [EXOTEL-WSS] Initiating outbound voice stream call to ${dialable}`
   );
 
@@ -110,6 +116,7 @@ export async function initiateExotelWssCall(params: ExotelWssCallParams): Promis
     StreamUrl: streamUrl,
     StreamType: 'bidirectional',
     CallType: 'trans',
+    TimeOut: String(ringTimeoutSeconds),
     Record: 'true',
     CustomField: params.callId,
   });
