@@ -414,12 +414,10 @@ const formatContactDisposition = (c: CampaignContactRecord): string => {
   if (c.attempts === 0 || !c.last_call_id) {
     return 'Pending Outreach';
   }
-  if (c.final_disposition) {
-    if (c.final_disposition.toLowerCase().includes('pending')) return 'Pending Outreach';
+  if (c.final_disposition && !c.final_disposition.toLowerCase().includes('pending')) {
     return matchCanonicalDisposition(c.final_disposition, c.duration_seconds, c.call_status);
   }
-  if (c.current_disposition) {
-    if (c.current_disposition.toLowerCase().includes('pending')) return 'Pending Outreach';
+  if (c.current_disposition && !c.current_disposition.toLowerCase().includes('pending')) {
     return matchCanonicalDisposition(c.current_disposition, c.duration_seconds, c.call_status);
   }
   const s = (c.call_status || '').toLowerCase();
