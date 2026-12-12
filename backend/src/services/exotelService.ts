@@ -20,8 +20,8 @@ export interface ExotelCallResult {
  * Exotel dials the target phone number, and upon answer, immediately opens a bidirectional
  * WebSocket stream to our Exotel WSS Audio Bridge.
  */
-const EXOTEL_POST_MIN_INTERVAL_MS = 1200;
-const EXOTEL_429_MAX_RETRIES = 2;
+const EXOTEL_POST_MIN_INTERVAL_MS = 2500;
+const EXOTEL_429_MAX_RETRIES = 4;
 let exotelPostQueue: Promise<void> = Promise.resolve();
 let lastExotelPostAt = 0;
 
@@ -152,7 +152,7 @@ export async function initiateExotelWssCall(params: ExotelWssCallParams): Promis
     }
 
     if (isRateLimited && attempt < EXOTEL_429_MAX_RETRIES) {
-      const backoffMs = 2000 * (attempt + 1);
+      const backoffMs = 3000 * (attempt + 1);
       logger.warn(
         { callId: params.callId, attempt: attempt + 1, backoffMs, errorMsg },
         'Exotel rate-limited POST request; backing off and retrying'
