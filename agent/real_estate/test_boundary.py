@@ -515,3 +515,45 @@ def test_schedule_callback_rejects_ambiguous_stt_like_9_minat():
         assert st3.final_disposition == "Callback Requested"
 
     asyncio.run(_run())
+
+
+def test_hindi_ai_call_screener_and_repeat_loop_detected_as_ivr():
+    import asyncio
+    from agent.real_estate import agent as A, state as S, tools as T
+
+    async def _run():
+        async def _noop(*args, **kwargs):
+            return None
+
+        # 1. Hindi AI personal assistant / call screener -> dropped as Voicemail or IVR Detected
+        st = S.RealEstateState()
+        tools = T.RealEstateTools(st, _noop, _noop)
+        ag = A.RealEstateTurnHandler(st, tools, session=None)
+        try:
+            await ag.on_user_turn_completed("मैं संतोष का पर्सनल असिस्टेंट हूँ। आप किस बारे में बात कर रही हैं?")
+            assert False, "Expected StopResponse"
+        except A.StopResponse:
+            pass
+        assert st.ivr_detected is True
+        assert st.final_disposition == "Voicemail or IVR Detected"
+
+        # 2. Looping bot phrase repeated 3 times (even if is_interested was set) -> dropped as IVR
+        st2 = S.RealEstateState()
+        st2.is_interested = True
+        tools2 = T.RealEstateTools(st2, _noop, _noop)
+        ag2 = A.RealEstateTurnHandler(st2, tools2, session=None)
+        loop_line = "ये संतोष के लिए डिसाइड करना होगा। क्या आप कुछ और बताना चाहती हैं?"
+        for _ in range(2):
+            try:
+                await ag2.on_user_turn_completed(loop_line)
+            except Exception:
+                pass
+        try:
+            await ag2.on_user_turn_completed(loop_line)
+            assert False, "Expected StopResponse on 3rd repeat"
+        except A.StopResponse:
+            pass
+        assert st2.ivr_detected is True
+        assert st2.final_disposition == "Voicemail or IVR Detected"
+
+    asyncio.run(_run())
