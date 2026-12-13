@@ -637,6 +637,7 @@ async def _run_real_estate_pipeline(
                     else f"Humare paas My Estate Finder par abhi aapke area mein buyers aur tenants dono hain. Bas ye jaan na tha, agar aapko achha offer mile, toh kya aap apna {prop_word} sell ya rent par dene ke liye open hain?"
                 )
             state.intro_question_spoken = True
+            state.hook_spoken_at_turn = int(getattr(state, "turn_count", 0) or 0)
             state.last_question_asked = q
             state.last_agent_question = q
             await session.update_instructions(get_step_instructions(state))
