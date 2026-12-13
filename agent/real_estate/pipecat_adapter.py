@@ -424,8 +424,8 @@ class LLMOutputGuard(FrameProcessor):
             and getattr(st, "intro_question_spoken", False)
             and any(k in full.lower() for k in ("buyers and tenants", "buyers aur tenants"))
         ):
-            if same_user_turn:
-                logger.info("🔇 Dropped duplicate Dual-Demand Hook from LLM (same turn)")
+            if same_user_turn or getattr(st, "hook_spoken_at_turn", -1) == cur_user_turn[0]:
+                logger.info("🔇 Dropped duplicate Dual-Demand Hook from LLM (already spoken for this turn)")
                 return None
             short_reask = (
                 "Just to confirm, are you looking to sell or rent out your property?"
