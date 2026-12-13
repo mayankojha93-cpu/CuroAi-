@@ -20,10 +20,11 @@ export interface ExotelCallResult {
  * Exotel dials the target phone number, and upon answer, immediately opens a bidirectional
  * WebSocket stream to our Exotel WSS Audio Bridge.
  */
-const EXOTEL_POST_MIN_INTERVAL_MS = 2500;
+const EXOTEL_POST_MIN_INTERVAL_MS = 3500;
 const EXOTEL_429_MAX_RETRIES = 4;
 let exotelPostQueue: Promise<void> = Promise.resolve();
 let lastExotelPostAt = 0;
+let exotelRateLimitUntil = 0;
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -38,9 +39,12 @@ async function runPacedExotelPost<T>(fn: () => Promise<T>): Promise<T> {
 
   await previous;
   try {
-    const elapsed = Date.now() - lastExotelPostAt;
-    if (elapsed < EXOTEL_POST_MIN_INTERVAL_MS) {
-      await sleep(EXOTEL_POST_MIN_INTERVAL_MS - elapsed);
+    const now = Date.now();
+    const waitForRateLimit = Math.max(0, exotelRateLimitUntil - now);
+    const waitForPace = Math.max(0, EXOTEL_POST_MIN_INTERVAL_MS - (now - lastExotelPostAt));
+    const waitMs = Math.max(waitForRateLimit, waitForPace);
+    if (waitMs > 0) {
+      await sleep(waitMs);
     }
     lastExotelPostAt = Date.now();
     return await fn();
@@ -152,10 +156,11 @@ export async function initiateExotelWssCall(params: ExotelWssCallParams): Promis
     }
 
     if (isRateLimited && attempt < EXOTEL_429_MAX_RETRIES) {
-      const backoffMs = 3000 * (attempt + 1);
+      const backoffMs = 5000 * (attempt + 1);
+      exotelRateLimitUntil = Math.max(exotelRateLimitUntil, Date.now() + backoffMs);
       logger.warn(
         { callId: params.callId, attempt: attempt + 1, backoffMs, errorMsg },
-        'Exotel rate-limited POST request; backing off and retrying'
+        'Exotel rate-limited POST request; pausing global POST queue and retrying'
       );
       await sleep(backoffMs);
       continue;

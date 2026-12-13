@@ -61,7 +61,10 @@ _STRONG_VM_RE = re.compile(
     r"reason\s+for\s+(?:calling|your\s+call)|(?:i'?ll|we'?ll|let\s+me)\s+see\s+if\s+(?:the\s+)?person\s+is\s+available|"
     r"voice\s*mail|mail\s*box|press\s+(star|hash|pound|\d)|please\s+(stay|hold)\s+on\s+the\s+line|"
     r"(?:the|this)\s+(?:number|subscriber|customer|mobile|person)\b[^.]{0,80}(?:not\s+reachable|switched\s+off|out\s+of\s+coverage)|(beep|tone)\s+ke\s+baad|"
-    r"(?:dial|dialled)\s+kiya\s+(?:gaya|hua)|uplabdh\s+nahi\s+hai|sampark\s+nahi\s+ho\s+pa\s*raha)",
+    r"(?:dial|dialled)\s+kiya\s+(?:gaya|hua)|uplabdh\s+nahi\s+hai|sampark\s+nahi\s+ho\s+pa\s*raha|"
+    r"(?:का|की|के|ka|ki|ke)\s+(?:पर्सनल\s+असिस्टेंट|personal\s+assistant|ai\s+assistant|एआई\s+असिस्टेंट)\s+(?:हूँ|हूं|hoon|hu)|"
+    r"(?:के\s+लिए|ke\s+liye)\s+(?:डिसाइड\s+करना\s+होगा|decide\s+karna\s+hoga)|"
+    r"call\s+screen(?:er|ing)|कॉल\s+स्क्रीन)",
     re.I,
 )
 
@@ -923,6 +926,8 @@ class RealEstateTurnHandler:
         self._ivr_task: Optional[asyncio.Task] = None
         self._ivr_kind: Optional[str] = None
         self._ivr_long_turns = 0
+        self._last_caller_norm: str = ""
+        self._same_caller_repeat_count: int = 0
 
     async def _drop_ivr_immediately(self, kind: str, text: str):
         try:
@@ -996,6 +1001,16 @@ class RealEstateTurnHandler:
                 kind = "voicemail"
         elif kind is None and _HUMAN_CALLBACK_RE.search(text_x):
             logger.info(f"🗣️ Human callback / personal busy pattern in customer utterance: '{text}' -> bypassing IVR filter")
+        if kind is None and text:
+            norm_turn = re.sub(r"[^\w\u0900-\u097F]+", " ", text.lower()).strip()
+            if len(norm_turn.split()) >= 5:
+                if norm_turn == self._last_caller_norm:
+                    self._same_caller_repeat_count += 1
+                    if self._same_caller_repeat_count >= 3:
+                        kind = "voicemail"
+                else:
+                    self._last_caller_norm = norm_turn
+                    self._same_caller_repeat_count = 1
         if kind:
             logger.warning(f"📵 Carrier announcement ({kind}) detected: '{text[:100]}'. Dropping call.")
             self._re_state.ivr_detected = True
