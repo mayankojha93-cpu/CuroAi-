@@ -747,9 +747,48 @@ class TurnGate(FrameProcessor):
 
         await self.push_frame(frame, direction)
 
+    _SAFE_SHORT_WORDS = frozenset({
+        "yes", "no", "yeah", "yep", "nope", "ok", "okay", "sure", "hello", "hi", "hey",
+        "haan", "haanji", "hanji", "ji", "nahi", "nhi", "sell", "sale", "rent", "lease",
+        "stop", "wait", "ruko", "boliye", "bolo",
+    })
+
+    def _is_self_echo(self, text: str) -> bool:
+        """Detect when the caller's speakerphone/PSTN line echoes Kavitha's own recent sentence back to STT."""
+        user_norm = re.sub(r"[^\w\s\u0900-\u097F]+", " ", (text or "").lower()).strip()
+        user_words = [w for w in user_norm.split() if w]
+        if len(user_words) < 3:
+            return False
+        if all(w in self._SAFE_SHORT_WORDS for w in user_words):
+            return False
+
+        candidates: List[str] = []
+        for attr in ("last_bot_utterance", "last_agent_question", "last_question_asked", "last_queued_llm_reply"):
+            val = getattr(self.state, attr, None)
+            if val:
+                candidates.append(str(val))
+        for turn in reversed(getattr(self.state, "transcript", [])[-6:]):
+            if turn.get("role") in ("assistant", "agent") and turn.get("text"):
+                candidates.append(str(turn["text"]))
+
+        user_set = set(user_words)
+        for cand in candidates:
+            bot_norm = re.sub(r"[^\w\s\u0900-\u097F]+", " ", cand.lower()).strip()
+            if not bot_norm:
+                continue
+            if user_norm in bot_norm:
+                return True
+            bot_set = set(bot_norm.split())
+            if bot_set and (len(user_set & bot_set) / len(user_set)) >= 0.70:
+                return True
+        return False
+
     async def _dispatch_user_turn(self, frame: Frame, direction: FrameDirection, text: str, n_user: int):
         self._seen_user_msgs = n_user
         self._last_user_text = text
+        if self._is_self_echo(text):
+            logger.info(f"🔇 Dropped acoustic self-echo from STT: {text!r}")
+            return
         self.state.last_activity_time = time.time()
         self.log_dialogue("customer", text)
         try:
