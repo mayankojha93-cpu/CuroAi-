@@ -688,3 +688,46 @@ def test_confirmed_intent_disconnect_stays_hot_intent_confirmed():
         assert st.final_disposition == "Hot Intent Confirmed"
 
     asyncio.run(_run())
+
+
+def test_self_echo_from_speakerphone_is_dropped_by_turn_gate():
+    import asyncio
+    from agent.real_estate import pipecat_adapter as PA, state as S
+
+    async def _run():
+        st = S.RealEstateState(owner_name="Mohit")
+        initial_ts = st.last_activity_time
+        st.last_bot_utterance = (
+            "We at My Estate Finder currently have buyers and tenants looking for properties in Palm Drive. "
+            "Just wanted to check, would you be open to selling or renting out your flat if you received a good offer?"
+        )
+        logged = []
+        pushed = []
+
+        class _DummyHandler:
+            async def handle_turn(self, text):
+                return False
+
+        class _DummyCtx:
+            def get_messages(self):
+                return []
+
+        gate = PA.TurnGate(st, _DummyHandler(), _DummyCtx(), lambda r, t: logged.append((r, t)))
+        async def _fake_push(f, d=None):
+            pushed.append(f)
+        gate.push_frame = _fake_push
+
+        # Echoed substrings of Kavitha's own voice must be dropped
+        await gate._dispatch_user_turn(object(), None, "looking for properties in Palm Drive", 1)
+        await gate._dispatch_user_turn(object(), None, "if you received a good offer", 2)
+        await gate._dispatch_user_turn(object(), None, "selling or renting out your flat", 3)
+        assert logged == []
+        assert pushed == []
+        assert st.last_activity_time == initial_ts
+
+        # Genuine human replies must NOT be dropped
+        await gate._dispatch_user_turn(object(), None, "Yes I want to sell", 4)
+        assert len(logged) == 1 and logged[0][1] == "Yes I want to sell"
+        assert len(pushed) == 1
+
+    asyncio.run(_run())

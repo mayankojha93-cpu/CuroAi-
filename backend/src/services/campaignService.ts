@@ -1223,22 +1223,31 @@ export class CampaignService {
       if (availableSlots > 0) {
         if (campaign.pipeline === 'real_estate') {
           const pendingLeads = await pool.query(
-            `SELECT * FROM real_estate_leads
-             WHERE (campaign_id = $1 OR id IN (SELECT re_lead_id FROM calls WHERE campaign_id = $1))
-               AND (
-                 (total_attempts = 0 AND lead_status = 'NEW')
-                 OR current_disposition = ANY($3::text[])
-               )
-               AND lead_status NOT IN ('NOT_INTERESTED', 'DO_NOT_CALL', 'DNC', 'WRONG_NUMBER', 'QUALIFIED', 'CALLBACK', 'WHATSAPP_REQUESTED')
-               AND total_attempts < COALESCE(max_attempts, 3)
-               AND (next_attempt_time IS NULL OR next_attempt_time <= NOW())
-               AND id NOT IN (
+            `WITH eligible AS (
+               SELECT * FROM real_estate_leads
+               WHERE (campaign_id = $1 OR id IN (SELECT re_lead_id FROM calls WHERE campaign_id = $1))
+                 AND (
+                   (total_attempts = 0 AND lead_status = 'NEW')
+                   OR current_disposition = ANY($3::text[])
+                 )
+                 AND lead_status NOT IN ('NOT_INTERESTED', 'DO_NOT_CALL', 'DNC', 'WRONG_NUMBER', 'QUALIFIED', 'CALLBACK', 'WHATSAPP_REQUESTED')
+                 AND total_attempts < COALESCE(max_attempts, 3)
+             ),
+             wave AS (
+               SELECT MIN(total_attempts) AS min_attempt FROM eligible
+             )
+             SELECT e.*
+             FROM eligible e
+             CROSS JOIN wave w
+             WHERE e.total_attempts = w.min_attempt
+               AND (e.next_attempt_time IS NULL OR e.next_attempt_time <= NOW())
+               AND e.id NOT IN (
                  SELECT re_lead_id FROM calls
                  WHERE status IN ('initiated', 'dialing', 'answered')
                    AND created_at > NOW() - INTERVAL '15 minutes'
                    AND re_lead_id IS NOT NULL
                )
-             ORDER BY total_attempts ASC, created_at ASC
+             ORDER BY e.created_at ASC
              LIMIT $2`,
             [campaignId, availableSlots, RETRIABLE_RE_DISPOSITIONS]
           );
@@ -1264,17 +1273,27 @@ export class CampaignService {
           }
         } else {
           const pendingCustomers = await pool.query(
-            `SELECT * FROM customers
-             WHERE campaign_id = $1
-               AND is_closed = FALSE
-               AND (next_attempt_time IS NULL OR next_attempt_time <= NOW())
-               AND id NOT IN (
+            `WITH eligible AS (
+               SELECT * FROM customers
+               WHERE campaign_id = $1
+                 AND is_closed = FALSE
+                 AND total_attempts < COALESCE(max_attempts, 3)
+             ),
+             wave AS (
+               SELECT MIN(total_attempts) AS min_attempt FROM eligible
+             )
+             SELECT e.*
+             FROM eligible e
+             CROSS JOIN wave w
+             WHERE e.total_attempts = w.min_attempt
+               AND (e.next_attempt_time IS NULL OR e.next_attempt_time <= NOW())
+               AND e.id NOT IN (
                  SELECT customer_id FROM calls
                  WHERE status IN ('initiated', 'dialing', 'answered')
                    AND created_at > NOW() - INTERVAL '15 minutes'
                    AND customer_id IS NOT NULL
                )
-             ORDER BY total_attempts ASC, created_at ASC
+             ORDER BY e.created_at ASC
              LIMIT $2`,
             [campaignId, availableSlots]
           );
@@ -1367,42 +1386,80 @@ export class CampaignService {
         let futureRetryCount = 0;
         if (campaign.pipeline === 'real_estate') {
           const pendingRes = await pool.query(
-            `SELECT 
-               COUNT(*) FILTER (WHERE next_attempt_time IS NULL OR next_attempt_time <= NOW())::int as ready_count,
-               COUNT(*) FILTER (WHERE next_attempt_time > NOW())::int as future_retry_count
-             FROM real_estate_leads
-             WHERE (campaign_id = $1 OR id IN (SELECT re_lead_id FROM calls WHERE campaign_id = $1))
-               AND (
-                 (total_attempts = 0 AND lead_status = 'NEW')
-                 OR current_disposition = ANY($2::text[])
-               )
-               AND lead_status NOT IN ('NOT_INTERESTED', 'DO_NOT_CALL', 'DNC', 'WRONG_NUMBER', 'QUALIFIED', 'CALLBACK', 'WHATSAPP_REQUESTED')
-               AND total_attempts < COALESCE(max_attempts, 3)
-               AND id NOT IN (
-                 SELECT re_lead_id FROM calls
-                 WHERE status IN ('initiated', 'dialing', 'answered')
-                   AND created_at > NOW() - INTERVAL '15 minutes'
-                   AND re_lead_id IS NOT NULL
-               )`,
+            `WITH eligible AS (
+               SELECT id, total_attempts, next_attempt_time
+               FROM real_estate_leads
+               WHERE (campaign_id = $1 OR id IN (SELECT re_lead_id FROM calls WHERE campaign_id = $1))
+                 AND (
+                   (total_attempts = 0 AND lead_status = 'NEW')
+                   OR current_disposition = ANY($2::text[])
+                 )
+                 AND lead_status NOT IN ('NOT_INTERESTED', 'DO_NOT_CALL', 'DNC', 'WRONG_NUMBER', 'QUALIFIED', 'CALLBACK', 'WHATSAPP_REQUESTED')
+                 AND total_attempts < COALESCE(max_attempts, 3)
+             ),
+             wave AS (
+               SELECT MIN(total_attempts) AS min_attempt FROM eligible
+             )
+             SELECT
+               COUNT(*) FILTER (
+                 WHERE e.total_attempts = w.min_attempt
+                   AND (e.next_attempt_time IS NULL OR e.next_attempt_time <= NOW())
+                   AND e.id NOT IN (
+                     SELECT re_lead_id FROM calls
+                     WHERE status IN ('initiated', 'dialing', 'answered')
+                       AND created_at > NOW() - INTERVAL '15 minutes'
+                       AND re_lead_id IS NOT NULL
+                   )
+               )::int as ready_count,
+               COUNT(*) FILTER (
+                 WHERE (e.next_attempt_time > NOW() OR e.total_attempts > w.min_attempt)
+                   AND e.id NOT IN (
+                     SELECT re_lead_id FROM calls
+                     WHERE status IN ('initiated', 'dialing', 'answered')
+                       AND created_at > NOW() - INTERVAL '15 minutes'
+                       AND re_lead_id IS NOT NULL
+                   )
+               )::int as future_retry_count
+             FROM eligible e
+             CROSS JOIN wave w`,
             [campaignId, RETRIABLE_RE_DISPOSITIONS]
           );
           readyCount = pendingRes.rows[0]?.ready_count || 0;
           futureRetryCount = pendingRes.rows[0]?.future_retry_count || 0;
         } else {
           const pendingRes = await pool.query(
-            `SELECT 
-               COUNT(*) FILTER (WHERE next_attempt_time IS NULL OR next_attempt_time <= NOW())::int as ready_count,
-               COUNT(*) FILTER (WHERE next_attempt_time > NOW())::int as future_retry_count
-             FROM customers
-             WHERE campaign_id = $1
-               AND is_closed = FALSE
-               AND total_attempts < COALESCE(max_attempts, 3)
-               AND id NOT IN (
-                 SELECT customer_id FROM calls
-                 WHERE status IN ('initiated', 'dialing', 'answered')
-                   AND created_at > NOW() - INTERVAL '15 minutes'
-                   AND customer_id IS NOT NULL
-               )`,
+            `WITH eligible AS (
+               SELECT id, total_attempts, next_attempt_time
+               FROM customers
+               WHERE campaign_id = $1
+                 AND is_closed = FALSE
+                 AND total_attempts < COALESCE(max_attempts, 3)
+             ),
+             wave AS (
+               SELECT MIN(total_attempts) AS min_attempt FROM eligible
+             )
+             SELECT
+               COUNT(*) FILTER (
+                 WHERE e.total_attempts = w.min_attempt
+                   AND (e.next_attempt_time IS NULL OR e.next_attempt_time <= NOW())
+                   AND e.id NOT IN (
+                     SELECT customer_id FROM calls
+                     WHERE status IN ('initiated', 'dialing', 'answered')
+                       AND created_at > NOW() - INTERVAL '15 minutes'
+                       AND customer_id IS NOT NULL
+                   )
+               )::int as ready_count,
+               COUNT(*) FILTER (
+                 WHERE (e.next_attempt_time > NOW() OR e.total_attempts > w.min_attempt)
+                   AND e.id NOT IN (
+                     SELECT customer_id FROM calls
+                     WHERE status IN ('initiated', 'dialing', 'answered')
+                       AND created_at > NOW() - INTERVAL '15 minutes'
+                       AND customer_id IS NOT NULL
+                   )
+               )::int as future_retry_count
+             FROM eligible e
+             CROSS JOIN wave w`,
             [campaignId]
           );
           readyCount = pendingRes.rows[0]?.ready_count || 0;
