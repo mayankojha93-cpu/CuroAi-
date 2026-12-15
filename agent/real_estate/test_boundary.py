@@ -557,3 +557,33 @@ def test_hindi_ai_call_screener_and_repeat_loop_detected_as_ivr():
         assert st2.final_disposition == "Voicemail or IVR Detected"
 
     asyncio.run(_run())
+
+
+def test_self_occupied_property_skips_sell_or_rent_reask():
+    import asyncio
+    from agent.real_estate import agent as A, state as S, tools as T
+
+    async def _run():
+        async def _noop(*args, **kwargs):
+            return None
+
+        spoken = []
+        st = S.RealEstateState()
+        st.step = S.RealEstateStep.INTRODUCTION
+        tools = T.RealEstateTools(st, _noop, _noop)
+        tools.log_dialogue_func = lambda role, msg: spoken.append((role, msg))
+        ag = A.RealEstateTurnHandler(st, tools, session=None)
+
+        try:
+            await ag.on_user_turn_completed("No, no, I'm staying in this property.")
+            assert False, "Expected StopResponse"
+        except A.StopResponse:
+            pass
+
+        assert st.step == S.RealEstateStep.CHECK_OTHER_PROPERTY
+        assert st.is_interested is not True
+        assert len(spoken) == 1
+        assert "other property" in spoken[0][1].lower()
+        assert "sell or rent out your property" not in spoken[0][1].lower()
+
+    asyncio.run(_run())

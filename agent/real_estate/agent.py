@@ -1044,6 +1044,28 @@ class RealEstateTurnHandler:
         else:
             state.hold_until = 0.0
 
+        # Self-occupied / living-in-property check during INTRODUCTION:
+        # Never re-ask "sell or rent?" when the owner says they live/stay in this property.
+        _SELF_OCCUPIED_RE = re.compile(
+            r"(?:"
+            r"\b(?:i\s*'?m|i\s+am|we\s*'?re|we\s+are|currently|presently)?\s*"
+            r"(?:staying|living|residing|stay|live)\s+(?:in\s+(?:this|the|that)\s+(?:property|flat|house|apartment|home)|here|there)\b"
+            r"|\bself[\s-]+occupied\b"
+            r"|\b(?:hum|main|mein|humlog)\s+khud\s+reh(?:te|ta|ti)\s+(?:hain|hoon|hu)\b"
+            r"|हम\s+खुद\s+रहते\s+हैं|मैं\s+खुद\s+रह(?:ता|ती)\s+हूँ"
+            r")",
+            re.IGNORECASE,
+        )
+        if state.step == _Step.INTRODUCTION and not state.is_interested and _SELF_OCCUPIED_RE.search(text_x):
+            logger.info(f"🏠 Self-occupied property stated in INTRODUCTION: '{text}' -> transitioning to CHECK_OTHER_PROPERTY")
+            await self._re_tools.not_interested_in_this_location()
+            reply_q = (
+                "Understood, got it... Do you happen to have any other property that you are considering selling or renting out?"
+                if state.reply_lang == "en"
+                else "Samajh gayi ji... Kya aapke paas koi aur property hai jo aap sell ya rent karne ka soch rahe hain?"
+            )
+            self.speak_and_stop(reply_q)
+
         # Pure LLM pipeline: regex is used strictly for IVR / voicemail / carrier detection above
         # and hold-timer grace period. All human conversational turns proceed directly to the LLM.
         lang_switched = False if _is_neutral_utterance(text) else state.update_reply_lang(text)
