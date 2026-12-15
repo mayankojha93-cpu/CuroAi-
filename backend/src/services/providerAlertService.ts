@@ -25,6 +25,11 @@ class ProviderAlertService {
   }
 
   dismissAlert(provider: ProviderName): ProviderAlert[] {
+    const existing = this.alerts.get(provider);
+    if (existing && existing.severity === 'critical') {
+      // Critical credit/limit alerts stay pinned until recharged/fixed and verified via recheck
+      return this.getAlerts();
+    }
     this.alerts.delete(provider);
     return this.getAlerts();
   }
@@ -138,10 +143,52 @@ class ProviderAlertService {
         }
       }
 
+      // Also check OpenRouter account/workspace credit balance (`total_credits - total_usage`)
+      try {
+        const creditsController = new AbortController();
+        const creditsTimeout = setTimeout(() => creditsController.abort(), 5000);
+        const creditsRes = await fetch('https://openrouter.ai/api/v1/credits', {
+          headers: { Authorization: `Bearer ${apiKey}` },
+          signal: creditsController.signal,
+        });
+        clearTimeout(creditsTimeout);
+        if (creditsRes.ok) {
+          const creditsBody: any = await creditsRes.json();
+          const cData = creditsBody?.data;
+          const totalCredits = typeof cData?.total_credits === 'number' ? cData.total_credits : null;
+          const totalUsage = typeof cData?.total_usage === 'number' ? cData.total_usage : null;
+          if (totalCredits !== null && totalUsage !== null) {
+            const walletRemaining = totalCredits - totalUsage;
+            if (walletRemaining <= 0.01) {
+              await this.reportAlert({
+                provider: 'openrouter',
+                severity: 'critical',
+                code: 'ACCOUNT_CREDITS_EXHAUSTED',
+                message: `OpenRouter account credits exhausted ($${Math.max(0, walletRemaining).toFixed(4)} remaining). Add credits at openrouter.ai/settings/credits.`,
+                autoPause: true,
+              });
+              return;
+            }
+            if (totalCredits > 0 && walletRemaining / totalCredits <= 0.05 && walletRemaining <= 1.0) {
+              await this.reportAlert({
+                provider: 'openrouter',
+                severity: 'warning',
+                code: 'ACCOUNT_CREDITS_LOW',
+                message: `OpenRouter account credits low: $${walletRemaining.toFixed(2)} remaining.`,
+                autoPause: false,
+              });
+              return;
+            }
+          }
+        }
+      } catch (creditsErr: any) {
+        logger.debug({ err: creditsErr?.message }, 'OpenRouter /credits check skipped');
+      }
+
       // Healthy -> clear any previous openrouter alert
       if (this.alerts.has('openrouter')) {
         this.alerts.delete('openrouter');
-        logger.info('✅ OpenRouter API key check healthy; cleared previous alert');
+        logger.info('✅ OpenRouter API key & credits check healthy; cleared previous alert');
       }
     } catch (err: any) {
       logger.debug({ err: err?.message }, 'OpenRouter key usage check skipped/failed');
@@ -149,6 +196,10 @@ class ProviderAlertService {
   }
 
   async recheckAll(): Promise<ProviderAlert[]> {
+    // Allow explicit manual re-check to clear non-OpenRouter alerts (which will re-trigger if still failing)
+    for (const p of ['sarvam', 'soniox', 'exotel'] as ProviderName[]) {
+      this.alerts.delete(p);
+    }
     await this.checkOpenRouterKeyUsage();
     return this.getAlerts();
   }
