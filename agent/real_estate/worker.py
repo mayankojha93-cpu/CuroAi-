@@ -959,9 +959,13 @@ async def _finish_call(state: RealEstateState, recorder: Optional[CallRecorder])
             state.recording_url = await recorder.finalize()
         except Exception as e:
             logger.warning(f"Recording finalize failed: {e}")
+    already_confirmed_intent = (state.is_interested is True) or (
+        (state.intent or "").lower() in ("sale", "sell", "rent", "lease")
+    )
     if (
         not getattr(state, "ivr_detected", False)
         and state.final_disposition in _UNRESOLVED_DISPOSITIONS
+        and not already_confirmed_intent
     ):
         classified = await _classify_disconnect_with_llm(state)
         if not classified:
