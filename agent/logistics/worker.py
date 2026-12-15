@@ -427,8 +427,16 @@ async def _run_logistics_pipeline(
             session.register_tools_on(svc, tool_fns)
         guard.tool_map = {fn.__name__: fn for fn in tool_fns}
 
+        error_monitor = None
+        try:
+            from provider_alerts import ProviderErrorMonitor
+            error_monitor = ProviderErrorMonitor(BACKEND_URL, INTERNAL_SECRET)
+        except Exception as exc:
+            logger.debug(f"ProviderErrorMonitor unavailable: {exc}")
+
         processors = [
             transport.input(),
+            *([error_monitor] if error_monitor else []),
             vad,
             stt,
             user_logger,

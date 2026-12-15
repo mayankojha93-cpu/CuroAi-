@@ -677,8 +677,16 @@ async def _run_real_estate_pipeline(
             except Exception as exc:
                 logger.warning(f"RNNoiseFilter unavailable: {exc}")
 
+        error_monitor = None
+        try:
+            from provider_alerts import ProviderErrorMonitor
+            error_monitor = ProviderErrorMonitor(BACKEND_URL, INTERNAL_SECRET)
+        except Exception as exc:
+            logger.debug(f"ProviderErrorMonitor unavailable: {exc}")
+
         processors = [
             t_in,
+            *([error_monitor] if error_monitor else []),
             vad,
             stt,
             user_agg,

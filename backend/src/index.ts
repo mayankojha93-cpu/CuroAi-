@@ -20,10 +20,12 @@ import { billingRouter } from './routes/billing.js';
 import { settingsRouter } from './routes/settings.js';
 import { realEstateRouter } from './routes/realEstate.js';
 import { logisticsRouter } from './routes/logistics.js';
+import { systemRouter } from './routes/system.js';
 import { requireAuth } from './middleware/auth.js';
 import { authService } from './services/authService.js';
 import { realEstateCallService } from './services/realEstateCallService.js';
 import { campaignService } from './services/campaignService.js';
+import { providerAlertService } from './services/providerAlertService.js';
 
 export const app = express();
 
@@ -95,6 +97,7 @@ app.use(requireAuth, callsRouter);
 app.use(requireAuth, campaignsRouter);
 app.use(requireAuth, billingRouter);
 app.use(requireAuth, settingsRouter);
+app.use(requireAuth, systemRouter);
 
 // 404 handler
 app.use((req: Request, res: Response) => {
@@ -176,6 +179,12 @@ if (process.env.NODE_ENV !== 'test') {
         logger.warn({ err: err?.message }, 'Error during startup S3 recording sync');
       });
     }
+
+    // Monitor OpenRouter key credit/limit every 2 minutes
+    providerAlertService.checkOpenRouterKeyUsage().catch(() => {});
+    setInterval(() => {
+      providerAlertService.checkOpenRouterKeyUsage().catch(() => {});
+    }, 2 * 60 * 1000);
   });
 
   // Proxy Exotel WebSocket media stream upgrades from port 3000 to Python Audio Bridge on port 8088

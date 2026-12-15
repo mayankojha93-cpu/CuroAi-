@@ -335,8 +335,16 @@ async def run_airtel_pipeline(
             session.register_tools_on(svc, all_tools)
         await session.update_tools(tools.tools_for_step(state.step))
 
+        error_monitor = None
+        try:
+            from provider_alerts import ProviderErrorMonitor
+            error_monitor = ProviderErrorMonitor(BACKEND_URL, INTERNAL_SECRET)
+        except Exception as exc:
+            logger.debug(f"ProviderErrorMonitor unavailable: {exc}")
+
         processors = [
             transport.input(),
+            *([error_monitor] if error_monitor else []),
             vad,
             stt,
             user_agg,

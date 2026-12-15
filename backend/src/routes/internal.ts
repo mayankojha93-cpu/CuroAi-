@@ -6,6 +6,7 @@ import { logger } from '../config/logger.js';
 import { callService } from '../services/callService.js';
 import { realEstateCallService } from '../services/realEstateCallService.js';
 import { logisticsCallService } from '../services/logisticsCallService.js';
+import { providerAlertService } from '../services/providerAlertService.js';
 import { query } from '../db/index.js';
 import { validateRequest } from '../middleware/validate.js';
 import { AppError } from '../middleware/errorHandler.js';
@@ -341,6 +342,31 @@ internalRouter.post(
         call: result.call,
         customer: result.customer,
       });
+    } catch (err) {
+      return next(err);
+    }
+  }
+);
+
+const providerAlertSchema = {
+  body: z.object({
+    provider: z.enum(['openrouter', 'sarvam', 'soniox', 'exotel']),
+    severity: z.enum(['critical', 'warning']).optional().default('critical'),
+    code: z.string().min(1).max(80),
+    message: z.string().min(1).max(500),
+    autoPause: z.boolean().optional().default(true),
+  }),
+};
+
+// POST /internal/system/provider-alert - Report external API credit/limit/auth errors from Python bridge
+internalRouter.post(
+  '/internal/system/provider-alert',
+  requireInternalSecret,
+  validateRequest(providerAlertSchema),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const alert = await providerAlertService.reportAlert(req.body);
+      return res.status(200).json({ success: true, alert });
     } catch (err) {
       return next(err);
     }

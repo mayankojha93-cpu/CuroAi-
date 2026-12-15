@@ -1,0 +1,157 @@
+import { env } from '../config/env.js';
+import { logger } from '../config/logger.js';
+import { query } from '../db/index.js';
+
+export type ProviderName = 'openrouter' | 'sarvam' | 'soniox' | 'exotel';
+export type AlertSeverity = 'critical' | 'warning';
+
+export interface ProviderAlert {
+  provider: ProviderName;
+  severity: AlertSeverity;
+  code: string;
+  message: string;
+  autoPausedCount: number;
+  detectedAt: string;
+  lastSeenAt: string;
+}
+
+class ProviderAlertService {
+  private alerts = new Map<ProviderName, ProviderAlert>();
+
+  getAlerts(): ProviderAlert[] {
+    return Array.from(this.alerts.values()).sort((a, b) =>
+      a.severity === b.severity ? b.lastSeenAt.localeCompare(b.lastSeenAt) : a.severity === 'critical' ? -1 : 1
+    );
+  }
+
+  dismissAlert(provider: ProviderName): ProviderAlert[] {
+    this.alerts.delete(provider);
+    return this.getAlerts();
+  }
+
+  async reportAlert(params: {
+    provider: ProviderName;
+    severity?: AlertSeverity;
+    code: string;
+    message: string;
+    autoPause?: boolean;
+  }): Promise<ProviderAlert> {
+    const nowIso = new Date().toISOString();
+    const severity: AlertSeverity = params.severity || 'critical';
+    const existing = this.alerts.get(params.provider);
+
+    let autoPausedCount = existing?.autoPausedCount || 0;
+    const shouldAutoPause =
+      params.autoPause !== false &&
+      severity === 'critical' &&
+      (!existing || existing.severity !== 'critical');
+
+    if (shouldAutoPause) {
+      try {
+        const res = await query(
+          `UPDATE campaigns
+           SET status = 'PAUSED', updated_at = NOW()
+           WHERE status = 'RUNNING'
+           RETURNING id, name`
+        );
+        autoPausedCount = res.rowCount || 0;
+        if (autoPausedCount > 0) {
+          logger.error(
+            { provider: params.provider, autoPausedCount, campaigns: res.rows.map((r) => r.name) },
+            '🛑 Auto-paused running campaigns due to provider API credit/limit error'
+          );
+        }
+      } catch (err: any) {
+        logger.error({ err: err?.message }, 'Failed to auto-pause campaigns on provider alert');
+      }
+    }
+
+    const alert: ProviderAlert = {
+      provider: params.provider,
+      severity,
+      code: params.code,
+      message: params.message,
+      autoPausedCount,
+      detectedAt: existing?.detectedAt || nowIso,
+      lastSeenAt: nowIso,
+    };
+
+    this.alerts.set(params.provider, alert);
+    logger.warn({ alert }, `🚨 Provider alert active: [${params.provider}] ${params.message}`);
+    return alert;
+  }
+
+  async checkOpenRouterKeyUsage(): Promise<void> {
+    const apiKey = env.OPENROUTER_API_KEY;
+    if (!apiKey) return;
+
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 5000);
+      const res = await fetch('https://openrouter.ai/api/v1/auth/key', {
+        headers: { Authorization: `Bearer ${apiKey}` },
+        signal: controller.signal,
+      });
+      clearTimeout(timeoutId);
+
+      if (res.status === 401 || res.status === 403) {
+        await this.reportAlert({
+          provider: 'openrouter',
+          severity: 'critical',
+          code: `HTTP_${res.status}`,
+          message: 'OpenRouter API key is invalid or unauthorized.',
+          autoPause: true,
+        });
+        return;
+      }
+
+      if (!res.ok) return;
+      const body: any = await res.json();
+      const data = body?.data;
+      if (!data) return;
+
+      const limit = typeof data.limit === 'number' ? data.limit : null;
+      const remaining = typeof data.limit_remaining === 'number' ? data.limit_remaining : null;
+      const usage = typeof data.usage === 'number' ? data.usage : null;
+
+      if (limit !== null && remaining !== null) {
+        if (remaining <= 0) {
+          const usedStr = usage !== null ? `$${usage.toFixed(2)}` : `$${limit.toFixed(2)}`;
+          await this.reportAlert({
+            provider: 'openrouter',
+            severity: 'critical',
+            code: 'KEY_LIMIT_EXCEEDED',
+            message: `OpenRouter API key limit exceeded (${usedStr} of $${limit.toFixed(2)} used). Top up or update OPENROUTER_API_KEY.`,
+            autoPause: true,
+          });
+          return;
+        }
+        if (limit > 0 && remaining / limit <= 0.1) {
+          await this.reportAlert({
+            provider: 'openrouter',
+            severity: 'warning',
+            code: 'KEY_LIMIT_LOW',
+            message: `OpenRouter credits low: $${remaining.toFixed(2)} remaining of $${limit.toFixed(2)} limit.`,
+            autoPause: false,
+          });
+          return;
+        }
+      }
+
+      // Healthy -> clear any previous openrouter alert
+      if (this.alerts.has('openrouter')) {
+        this.alerts.delete('openrouter');
+        logger.info('✅ OpenRouter API key check healthy; cleared previous alert');
+      }
+    } catch (err: any) {
+      logger.debug({ err: err?.message }, 'OpenRouter key usage check skipped/failed');
+    }
+  }
+
+  async recheckAll(): Promise<ProviderAlert[]> {
+    await this.checkOpenRouterKeyUsage();
+    return this.getAlerts();
+  }
+}
+
+export const providerAlertService = new ProviderAlertService();

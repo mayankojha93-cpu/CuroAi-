@@ -697,4 +697,43 @@ export async function initiateRealEstateTestCall(input: {
   return res.json();
 }
 
+export interface ProviderAlertItem {
+  provider: 'openrouter' | 'sarvam' | 'soniox' | 'exotel';
+  severity: 'critical' | 'warning';
+  code: string;
+  message: string;
+  autoPausedCount: number;
+  detectedAt: string;
+  lastSeenAt: string;
+}
+
+export async function fetchProviderAlerts(): Promise<ProviderAlertItem[]> {
+  try {
+    const res = await authFetch(`${API_BASE}/api/system/provider-alerts`);
+    if (!res.ok) return [];
+    const data = await res.json();
+    return Array.isArray(data?.alerts) ? data.alerts : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function recheckProviderAlerts(): Promise<ProviderAlertItem[]> {
+  const res = await authFetch(`${API_BASE}/api/system/provider-alerts/recheck`, {
+    method: 'POST',
+  });
+  if (!res.ok) return [];
+  const data = await res.json();
+  return Array.isArray(data?.alerts) ? data.alerts : [];
+}
+
+export async function dismissProviderAlert(provider: ProviderAlertItem['provider']): Promise<ProviderAlertItem[]> {
+  const res = await authFetch(`${API_BASE}/api/system/provider-alerts/${provider}`, {
+    method: 'DELETE',
+  });
+  if (!res.ok) return [];
+  const data = await res.json();
+  return Array.isArray(data?.alerts) ? data.alerts : [];
+}
+
 
