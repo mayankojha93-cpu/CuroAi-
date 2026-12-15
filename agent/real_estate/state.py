@@ -176,6 +176,9 @@ class RealEstateState:
         # Objections, callbacks & handoff tracking
         self.callback_time_slot: Optional[str] = None
         self.whatsapp_number: Optional[str] = None
+        self.collecting_alt_contact: bool = False
+        self.alt_contact_name: str = ""
+        self.alt_contact_digits: str = ""
         self.is_dnc: bool = False
         self.advisor_handoff_reason: Optional[str] = None
         self.impatient_detected: bool = False

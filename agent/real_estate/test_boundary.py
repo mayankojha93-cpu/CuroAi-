@@ -587,3 +587,49 @@ def test_self_occupied_property_skips_sell_or_rent_reask():
         assert "sell or rent out your property" not in spoken[0][1].lower()
 
     asyncio.run(_run())
+
+
+def test_alt_contact_multi_chunk_number_collection_and_close():
+    import asyncio
+    from agent.real_estate import agent as A, state as S, tools as T
+
+    async def _run():
+        async def _noop(*args, **kwargs):
+            return None
+
+        spoken = []
+        st = S.RealEstateState()
+        st.step = S.RealEstateStep.INTRODUCTION
+        tools = T.RealEstateTools(st, _noop, _noop)
+        tools.log_dialogue_func = lambda role, msg: spoken.append((role, msg))
+        ag = A.RealEstateTurnHandler(st, tools, session=None)
+
+        for turn in (
+            "Yeah, you can talk regarding this with my husband, his name is Varun.",
+            "I can share his number.",
+            "9871",
+            "99",
+        ):
+            try:
+                await ag.on_user_turn_completed(turn)
+                assert False, f"Expected StopResponse on {turn!r}"
+            except A.StopResponse:
+                pass
+
+        assert st.collecting_alt_contact is True
+        assert st.alt_contact_name == "Varun"
+        assert st.alt_contact_digits == "987199"
+        assert "4 digits" in spoken[-1][1]
+        assert all("sell or rent" not in msg.lower() for _, msg in spoken)
+
+        try:
+            await ag.on_user_turn_completed("6756")
+            assert False, "Expected StopResponse on final 4 digits"
+        except A.StopResponse:
+            pass
+
+        assert st.step == S.RealEstateStep.CLOSING
+        assert st.final_disposition == "Callback Requested"
+        assert "Varun (+919871996756)" in (st.agent_summary or "")
+
+    asyncio.run(_run())
