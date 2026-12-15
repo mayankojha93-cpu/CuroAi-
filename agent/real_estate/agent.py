@@ -1137,6 +1137,57 @@ class RealEstateTurnHandler:
                     )
                 self.speak_and_stop(reply_ask)
 
+        # Instant 0ms-LLM resume when the caller interrupts the intro with a bare greeting ("Hello?", "Haan ji?", "Yes?")
+        _BARE_GREETING_ACK_RE = re.compile(
+            r"^(?:hello|hi|hey|yes|yeah|yep|ok|okay|alright|sure|speaking|go\s+ahead|"
+            r"haan|haan\s*ji|hanji|ji|boliye|bolo|bataiye|batao|sun\s+raha\s+(?:hoon|hu)|"
+            r"हैलो|हेलो|हाँ|हां|हाँ\s*जी|हां\s*जी|जी|बोलिए|बोलो|बताइए|बताओ)$",
+            re.IGNORECASE,
+        )
+        cleaned_ack = re.sub(r"[^\w\s\u0900-\u097F]+", " ", text).strip()
+        if state.step == _Step.INTRODUCTION and not state.is_interested and _BARE_GREETING_ACK_RE.match(cleaned_ack):
+            if not getattr(state, "intro_completed", False):
+                remaining = state.remaining_intro_text() if hasattr(state, "remaining_intro_text") else ""
+                if not remaining:
+                    loc = (state.initial_property_location or "").strip()
+                    name_part = f" {state.owner_name} ji," if state.owner_name else ""
+                    remaining = (
+                        f"Hi{name_part} this is Kavitha, calling about your property in {loc}."
+                        if loc
+                        else f"Hi{name_part} this is Kavitha calling from My Estate Finder."
+                    )
+                state.opening_speech_active = True
+                state.intro_started_at = 0.0
+                state.intro_resumed_awaiting_completion = True
+                prefix = "Yes," if state.reply_lang == "en" else "Ji,"
+                reply_intro = remaining if remaining.lower().startswith(("yes", "hi ", "ji")) else f"{prefix} {remaining}"
+                logger.info(f"⚡ Instant intro resume on bare greeting '{text}': '{reply_intro}'")
+                self.speak_and_stop(reply_intro)
+            elif not getattr(state, "intro_question_spoken", False):
+                loc = (state.initial_property_location or "").strip()
+                prop_word = "commercial property" if (state.category or "").lower() == "commercial" else "flat"
+                if state.reply_lang == "en":
+                    q = (
+                        f"We at My Estate Finder currently have buyers and tenants looking for properties in {loc}. "
+                        f"Just wanted to check, would you be open to selling or renting out your {prop_word} if you received a good offer?"
+                        if loc
+                        else f"We at My Estate Finder currently have buyers and tenants looking for properties in your area. "
+                        f"Just wanted to check, would you be open to selling or renting out your {prop_word} if you received a good offer?"
+                    )
+                else:
+                    q = (
+                        f"Humare paas My Estate Finder par abhi {loc} mein buyers aur tenants dono hain. "
+                        f"Bas ye jaan na tha, agar aapko achha offer mile, toh kya aap apna {prop_word} sell ya rent par dene ke liye open hain?"
+                        if loc
+                        else f"Humare paas My Estate Finder par abhi aapke area mein buyers aur tenants dono hain. "
+                        f"Bas ye jaan na tha, agar aapko achha offer mile, toh kya aap apna {prop_word} sell ya rent par dene ke liye open hain?"
+                    )
+                state.intro_question_spoken = True
+                state.hook_spoken_at_turn = int(getattr(state, "turn_count", 0) or 0)
+                state.last_question_asked = q
+                logger.info(f"⚡ Instant Dual-Demand Hook on bare greeting '{text}'")
+                self.speak_and_stop(q)
+
         # Pure LLM pipeline: regex is used strictly for IVR / voicemail / carrier detection above
         # and hold-timer grace period. All human conversational turns proceed directly to the LLM.
         lang_switched = False if _is_neutral_utterance(text) else state.update_reply_lang(text)
