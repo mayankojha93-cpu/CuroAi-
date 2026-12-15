@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { 
   LayoutGrid, 
   Megaphone, 
@@ -10,9 +10,16 @@ import {
   X, 
   ChevronLeft, 
   ChevronRight,
-  RefreshCw
+  RefreshCw,
+  AlertTriangle
 } from 'lucide-react';
 import type { SystemHealth, AuthUser } from '../types';
+import {
+  fetchProviderAlerts,
+  recheckProviderAlerts,
+  dismissProviderAlert,
+  type ProviderAlertItem,
+} from '../services/api.service';
 
 export interface SidebarNavItem {
   id: string;
@@ -58,6 +65,37 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [providerAlerts, setProviderAlerts] = useState<ProviderAlertItem[]>([]);
+  const [recheckingAlerts, setRecheckingAlerts] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const loadAlerts = async () => {
+      const items = await fetchProviderAlerts();
+      if (active) setProviderAlerts(items);
+    };
+    void loadAlerts();
+    const timer = setInterval(loadAlerts, 20000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, []);
+
+  const handleRecheckAlerts = async () => {
+    setRecheckingAlerts(true);
+    try {
+      const items = await recheckProviderAlerts();
+      setProviderAlerts(items);
+    } finally {
+      setRecheckingAlerts(false);
+    }
+  };
+
+  const handleDismissAlert = async (provider: ProviderAlertItem['provider']) => {
+    const items = await dismissProviderAlert(provider);
+    setProviderAlerts(items);
+  };
 
   const getBreadcrumbTitle = (tab: string) => {
     if (breadcrumbTitle) return breadcrumbTitle;
@@ -531,6 +569,87 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             </div>
           </div>
         </header>
+
+        {/* Provider API Credit / Limit Alerts */}
+        {providerAlerts.length > 0 && (
+          <div style={{ padding: '16px 32px 0', maxWidth: 1440, width: '100%', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {providerAlerts.map((alert) => {
+              const isCritical = alert.severity === 'critical';
+              return (
+                <div
+                  key={alert.provider}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                    padding: '12px 16px',
+                    borderRadius: 10,
+                    background: isCritical ? 'rgba(239, 68, 68, 0.14)' : 'rgba(245, 158, 11, 0.14)',
+                    border: `1px solid ${isCritical ? 'rgba(239, 68, 68, 0.45)' : 'rgba(245, 158, 11, 0.45)'}`,
+                    color: '#F8FAFC',
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 240 }}>
+                    <AlertTriangle size={18} color={isCritical ? '#F87171' : '#FBBF24'} style={{ flexShrink: 0 }} />
+                    <div style={{ fontSize: '0.84rem', lineHeight: 1.4 }}>
+                      <span style={{ fontWeight: 700, textTransform: 'uppercase', marginRight: 8, color: isCritical ? '#FCA5A5' : '#FDE68A' }}>
+                        {alert.provider}
+                      </span>
+                      <span>{alert.message}</span>
+                      {alert.autoPausedCount > 0 && (
+                        <span style={{ marginLeft: 8, fontSize: '0.76rem', padding: '2px 8px', borderRadius: 999, background: 'rgba(239, 68, 68, 0.25)', color: '#FECACA', fontWeight: 600 }}>
+                          {alert.autoPausedCount} running campaign{alert.autoPausedCount > 1 ? 's' : ''} auto-paused
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <button
+                      onClick={handleRecheckAlerts}
+                      disabled={recheckingAlerts}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        padding: '6px 12px',
+                        borderRadius: 7,
+                        background: 'rgba(255,255,255,0.08)',
+                        border: '1px solid rgba(255,255,255,0.16)',
+                        color: '#FFFFFF',
+                        fontSize: '0.78rem',
+                        fontWeight: 600,
+                        cursor: recheckingAlerts ? 'wait' : 'pointer',
+                      }}
+                    >
+                      <RefreshCw size={12} style={{ animation: recheckingAlerts ? 'spin 1s linear infinite' : 'none' }} />
+                      Re-check
+                    </button>
+                    <button
+                      onClick={() => handleDismissAlert(alert.provider)}
+                      title="Dismiss alert"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        width: 28,
+                        height: 28,
+                        borderRadius: 7,
+                        background: 'transparent',
+                        border: '1px solid rgba(255,255,255,0.14)',
+                        color: '#CBD5E1',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
 
         {/* Workspace Body */}
         <main style={{

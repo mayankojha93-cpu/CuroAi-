@@ -1,5 +1,6 @@
 import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
+import { providerAlertService } from './providerAlertService.js';
 
 export interface ExotelWssCallParams {
   callId: string;
@@ -167,6 +168,20 @@ export async function initiateExotelWssCall(params: ExotelWssCallParams): Promis
     }
 
     logger.error({ callId: params.callId, errorMsg, json }, 'Exotel WSS call initiation rejected');
+    if (
+      response.status === 401 ||
+      response.status === 402 ||
+      response.status === 403 ||
+      /insufficient|balance|credit|unauthorized|invalid.*sid/i.test(String(errorMsg))
+    ) {
+      void providerAlertService.reportAlert({
+        provider: 'exotel',
+        severity: 'critical',
+        code: `HTTP_${response.status}`,
+        message: `Exotel API error: ${errorMsg}`,
+        autoPause: true,
+      });
+    }
     throw new Error(`Exotel error: ${errorMsg}`);
   }
 
