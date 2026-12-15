@@ -626,24 +626,26 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                       <RefreshCw size={12} style={{ animation: recheckingAlerts ? 'spin 1s linear infinite' : 'none' }} />
                       Re-check
                     </button>
-                    <button
-                      onClick={() => handleDismissAlert(alert.provider)}
-                      title="Dismiss alert"
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        width: 28,
-                        height: 28,
-                        borderRadius: 7,
-                        background: 'transparent',
-                        border: '1px solid rgba(255,255,255,0.14)',
-                        color: '#CBD5E1',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      <X size={14} />
-                    </button>
+                    {!isCritical && (
+                      <button
+                        onClick={() => handleDismissAlert(alert.provider)}
+                        title="Dismiss alert"
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          width: 28,
+                          height: 28,
+                          borderRadius: 7,
+                          background: 'transparent',
+                          border: '1px solid rgba(255,255,255,0.14)',
+                          color: '#CBD5E1',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <X size={14} />
+                      </button>
+                    )}
                   </div>
                 </div>
               );
