@@ -1066,6 +1066,77 @@ class RealEstateTurnHandler:
             )
             self.speak_and_stop(reply_q)
 
+        # Third-party / decision-maker referral & multi-chunk 10-digit phone collection:
+        # e.g. "talk with my husband Varun" -> "I can share his number" -> "9871" + "99" + "6756"
+        _ALT_REFERRAL_RE = re.compile(
+            r"(?:"
+            r"\b(?:talk|speak|call|check|connect|discuss)\b.{0,35}\b(?:my|our)\s+"
+            r"(?:husband|wife|father|mother|dad|mom|son|daughter|brother|sister|partner|spouse|boss|manager)\b"
+            r"|\b(?:share|give)\s+(?:you\s+)?(?:his|her|their)\s+(?:phone\s+|mobile\s+|contact\s+)?number\b"
+            r"|\b(?:husband|wife|father|mother|son|daughter|brother|partner)\s+(?:ka|ki)\s+number\b"
+            r")",
+            re.IGNORECASE,
+        )
+        _ALT_NAME_RE = re.compile(
+            r"\b(?:his|her|their)\s+name\s+is\s+([A-Z][a-z]+)\b|"
+            r"\b(?:husband|wife|father|mother|son|daughter|brother|partner)\s+([A-Z][a-z]+)\b",
+            re.IGNORECASE,
+        )
+        if not state.is_interested and _ALT_REFERRAL_RE.search(text_x):
+            state.collecting_alt_contact = True
+            m_name = _ALT_NAME_RE.search(text)
+            if m_name:
+                state.alt_contact_name = (m_name.group(1) or m_name.group(2) or "").strip()
+
+        if state.collecting_alt_contact:
+            chunk_digits = "".join(re.findall(r"\d+", text))
+            if chunk_digits:
+                is_correction = bool(re.search(r"\b(no|nahi|wrong|galat|sorry|actually)\b", text_x, re.IGNORECASE))
+                if is_correction:
+                    state.alt_contact_digits = ""
+                # Ignore accidental full duplicate echo of already-collected digits
+                if chunk_digits != state.alt_contact_digits:
+                    state.alt_contact_digits += chunk_digits
+                if len(state.alt_contact_digits) == 12 and state.alt_contact_digits.startswith("91"):
+                    state.alt_contact_digits = state.alt_contact_digits[2:]
+                elif len(state.alt_contact_digits) == 11 and state.alt_contact_digits.startswith("0"):
+                    state.alt_contact_digits = state.alt_contact_digits[1:]
+
+                if len(state.alt_contact_digits) >= 10:
+                    phone10 = state.alt_contact_digits[:10]
+                    contact_label = state.alt_contact_name or "alternate contact"
+                    state.callback_time_slot = f"{contact_label} (+91{phone10})"
+                    state.final_disposition = "Callback Requested"
+                    state.agent_summary = f"Caller referred {contact_label} (+91{phone10})"
+                    state.collecting_alt_contact = False
+                    logger.info(f"📞 Collected full 10-digit alternate contact: {contact_label} (+91{phone10}) -> closing call")
+                    await self._re_tools._go(_Step.CLOSING)
+                    raise StopResponse()
+
+                remaining = 10 - len(state.alt_contact_digits)
+                spaced = " ".join(state.alt_contact_digits)
+                reply_digits = (
+                    f"Got it, {spaced}... please share the remaining {remaining} digits."
+                    if state.reply_lang == "en"
+                    else f"Ji, {spaced} note kar liya... baaki ke {remaining} digits bata dijiye."
+                )
+                self.speak_and_stop(reply_digits)
+            elif _ALT_REFERRAL_RE.search(text_x):
+                who = state.alt_contact_name or "them"
+                if re.search(r"\b(share|give)\b.{0,20}\bnumber\b", text_x, re.IGNORECASE):
+                    reply_ask = (
+                        f"Sure, please share {who}'s 10-digit number."
+                        if state.reply_lang == "en"
+                        else f"Ji bilkul, {who} ka 10-digit number bata dijiye."
+                    )
+                else:
+                    reply_ask = (
+                        f"Understood... is {who} available to speak right now, or could you share their number?"
+                        if state.reply_lang == "en"
+                        else f"Samajh gayi... kya {who} abhi baat kar sakte hain, ya aap unka number share kar dengi?"
+                    )
+                self.speak_and_stop(reply_ask)
+
         # Pure LLM pipeline: regex is used strictly for IVR / voicemail / carrier detection above
         # and hold-timer grace period. All human conversational turns proceed directly to the LLM.
         lang_switched = False if _is_neutral_utterance(text) else state.update_reply_lang(text)
