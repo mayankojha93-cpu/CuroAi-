@@ -633,3 +633,37 @@ def test_alt_contact_multi_chunk_number_collection_and_close():
         assert "Varun (+919871996756)" in (st.agent_summary or "")
 
     asyncio.run(_run())
+
+
+def test_interrupted_intro_bare_hello_resumes_instantly_without_llm():
+    import asyncio
+    from agent.real_estate import agent as A, state as S, tools as T
+
+    async def _run():
+        async def _noop(*args, **kwargs):
+            return None
+
+        spoken = []
+        st = S.RealEstateState(owner_name="Mukhtar")
+        st.initial_property_location = "Marbella"
+        st.step = S.RealEstateStep.INTRODUCTION
+        st.intro_completed = False
+        st.opening_speech_interrupted = True
+        st.intro_sentences = ["Hi Mukhtar ji, this is Kavitha, calling about your property in Marbella."]
+        st.intro_spoken_count = 0
+
+        tools = T.RealEstateTools(st, _noop, _noop)
+        tools.log_dialogue_func = lambda role, msg: spoken.append((role, msg))
+        ag = A.RealEstateTurnHandler(st, tools, session=None)
+
+        try:
+            await ag.on_user_turn_completed("Hello?")
+            assert False, "Expected StopResponse (0ms LLM skip)"
+        except A.StopResponse:
+            pass
+
+        assert st.intro_resumed_awaiting_completion is True
+        assert len(spoken) == 1
+        assert "Kavitha" in spoken[0][1] and "Marbella" in spoken[0][1]
+
+    asyncio.run(_run())
