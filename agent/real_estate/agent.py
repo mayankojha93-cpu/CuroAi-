@@ -1147,6 +1147,9 @@ class RealEstateTurnHandler:
         cleaned_ack = re.sub(r"[^\w\s\u0900-\u097F]+", " ", text).strip()
         if state.step == _Step.INTRODUCTION and not state.is_interested and _BARE_GREETING_ACK_RE.match(cleaned_ack):
             if not getattr(state, "intro_completed", False):
+                if getattr(state, "opening_speech_active", False) and not getattr(state, "opening_speech_interrupted", False):
+                    logger.info(f"🔇 Skipping bare greeting '{text}' while opening intro is actively playing")
+                    raise StopResponse()
                 remaining = state.remaining_intro_text() if hasattr(state, "remaining_intro_text") else ""
                 if not remaining:
                     loc = (state.initial_property_location or "").strip()

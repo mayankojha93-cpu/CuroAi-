@@ -46,7 +46,6 @@ export const ACTIONABLE_RE_DISPOSITIONS: RealEstateCanonicalDisposition[] = [
  */
 export const RETRIABLE_RE_DISPOSITIONS: RealEstateCanonicalDisposition[] = [
   'Not Connected (No Answer)',
-  'Abruptly Disconnected Call',
   'Voicemail or IVR Detected',
 ];
 
