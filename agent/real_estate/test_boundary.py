@@ -667,3 +667,24 @@ def test_interrupted_intro_bare_hello_resumes_instantly_without_llm():
         assert "Kavitha" in spoken[0][1] and "Marbella" in spoken[0][1]
 
     asyncio.run(_run())
+
+
+def test_confirmed_intent_disconnect_stays_hot_intent_confirmed():
+    import asyncio
+    from agent.real_estate import state as S, worker as W
+
+    async def _run():
+        st = S.RealEstateState(owner_name="Jogita")
+        st.initial_property_location = "Palm Drive"
+        st.is_interested = True
+        st.intent = "lease"
+        st.final_disposition = "Abruptly Disconnected Call"
+        st.add_transcript("customer", "Depends on the offer. Lease.")
+        st.add_transcript("assistant", "All right, would you like to share your property details with us right now?")
+        st.add_transcript("customer", "No.")
+        st.outcome_posted = True  # skip HTTP POST in unit test
+
+        await W._finish_call(st, recorder=None)
+        assert st.final_disposition == "Hot Intent Confirmed"
+
+    asyncio.run(_run())
