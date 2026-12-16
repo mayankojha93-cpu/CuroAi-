@@ -189,7 +189,9 @@ def _build_sarvam_tts(
     }
     if "v3" in tts_model:
         settings_kwargs["temperature"] = temperature
-    return SarvamHttpTTSService(
+    from cached_sarvam_tts import CachedSarvamHttpTTSService
+
+    return CachedSarvamHttpTTSService(
         api_key=os.getenv("SARVAM_API_KEY", ""),
         aiohttp_session=session,
         sample_rate=sample_rate,
