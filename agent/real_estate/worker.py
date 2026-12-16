@@ -21,7 +21,7 @@ from pipecat.processors.audio.vad_processor import VADProcessor
 from pipecat.services.groq.llm import GroqLLMService
 from pipecat.services.openrouter.llm import OpenRouterLLMService
 from pipecat.services.sarvam.tts import SarvamHttpTTSService
-from pipecat.services.soniox.stt import SonioxSTTService
+from pipecat.services.soniox.stt import SonioxContextObject, SonioxSTTService
 from pipecat.processors.aggregators.llm_response_universal import LLMUserAggregatorParams
 from pipecat.transcriptions.language import Language
 from pipecat.transports.base_transport import BaseTransport
@@ -422,6 +422,48 @@ def _build_tts(session: aiohttp.ClientSession, lang: str, tts_provider: str = "s
 
 
 # ── Pipecat Real Estate Pipeline ─────────────────────────────────────────────
+def _build_soniox_context(state: RealEstateState) -> SonioxContextObject:
+    """Provide Indian real-estate domain terms to Soniox to avoid mis-transcriptions like 'Tribute credit'."""
+    terms = [
+        "semi-furnished",
+        "fully furnished",
+        "unfurnished",
+        "bare shell",
+        "warm shell",
+        "BHK",
+        "2 BHK",
+        "3 BHK",
+        "3.5 BHK",
+        "4 BHK",
+        "penthouse",
+        "duplex",
+        "super area",
+        "square feet",
+        "gaj",
+        "ground floor",
+        "first floor",
+        "top floor",
+        "lakh",
+        "lakhs",
+        "crore",
+        "crores",
+        "market rate",
+        "leased",
+        "rented",
+        "vacant",
+        "My Estate Finder",
+        "Kavitha",
+    ]
+    if state.initial_property_location:
+        terms.append(state.initial_property_location)
+    if state.owner_name:
+        terms.append(state.owner_name)
+    return SonioxContextObject(
+        text="Indian real estate property qualification phone call in English and Hindi.",
+        terms=terms,
+    )
+
+
 async def run_real_estate_pipeline(
     transport: BaseTransport,
     call_id: Optional[str] = None,
@@ -575,6 +617,7 @@ async def _run_real_estate_pipeline(
                 model=SONIOX_MODEL,
                 language_hints=_stt_languages(),
                 enable_language_identification=True,
+                context=_build_soniox_context(state),
             ),
         )
         llm_services = _build_llm_services()

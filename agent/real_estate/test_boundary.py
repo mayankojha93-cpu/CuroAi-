@@ -731,3 +731,27 @@ def test_self_echo_from_speakerphone_is_dropped_by_turn_gate():
         assert len(pushed) == 1
 
     asyncio.run(_run())
+
+
+def test_apple_call_screener_phrases_caught_even_if_is_interested_was_set():
+    import asyncio
+    from agent.real_estate import agent as A, state as S, tools as T
+
+    async def _run():
+        async def _noop(*args, **kwargs):
+            return None
+
+        for phrase in ("Hi, if you record your", "Thanks. Please stay on"):
+            st = S.RealEstateState()
+            st.is_interested = True
+            tools = T.RealEstateTools(st, _noop, _noop)
+            ag = A.RealEstateTurnHandler(st, tools, session=None)
+            try:
+                await ag.on_user_turn_completed(phrase)
+                assert False, f"Expected StopResponse for {phrase!r}"
+            except A.StopResponse:
+                pass
+            assert st.ivr_detected is True
+            assert st.final_disposition == "Voicemail or IVR Detected"
+
+    asyncio.run(_run())
