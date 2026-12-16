@@ -801,3 +801,42 @@ def test_clean_leaks_strips_bilingual_devanagari():
     assert "हैलो" not in cleaned
     assert "Kavitha" in cleaned
     assert cleaned.endswith("Signature Global Park.")
+
+
+def test_prefilled_category_does_not_trigger_engaged_intent_unclear():
+    """Pre-filled category='residential' from CSV must NOT count as captured caller details."""
+    import asyncio
+    from unittest.mock import patch, MagicMock
+    from . import state as S
+    from . import worker as W
+
+    async def _run():
+        st = S.RealEstateState(owner_name="Sukhjit Singh", category="residential")
+        st.add_transcript("customer", "Hello?")
+        st.add_transcript("assistant", "Hi Sukhjit ji, this is Kavitha...")
+        st.final_disposition = "Abruptly Disconnected Call"
+
+        # Simulate LLM returning "Abruptly Disconnected Call" or "Engaged Intent Unclear"
+        for llm_disp in ("Abruptly Disconnected Call", "Engaged Intent Unclear"):
+            st.final_disposition = "Abruptly Disconnected Call"
+            mock_resp = MagicMock()
+            mock_resp.status = 200
+            async def _json():
+                return {"choices": [{"message": {"content": f'{{"disposition": "{llm_disp}", "is_interested": null, "summary": "Disconnected after intro"}}'}}]}
+            mock_resp.json = _json
+            mock_resp.__aenter__ = lambda s=mock_resp: asyncio.sleep(0, result=s)
+            mock_resp.__aexit__ = lambda *a: asyncio.sleep(0)
+
+            mock_sess = MagicMock()
+            mock_sess.post = MagicMock(return_value=mock_resp)
+            mock_sess.__aenter__ = lambda s=mock_sess: asyncio.sleep(0, result=s)
+            mock_sess.__aexit__ = lambda *a: asyncio.sleep(0)
+
+            with patch.object(W, "OPENROUTER_API_KEY", "test-key"), \
+                 patch.object(W, "GROQ_API_KEY", ""), \
+                 patch("aiohttp.ClientSession", return_value=mock_sess):
+                ok = await W._classify_disconnect_with_llm(st)
+            assert ok is True
+            assert st.final_disposition == "Abruptly Disconnected Call", f"llm_disp={llm_disp} -> {st.final_disposition}"
+
+    asyncio.run(_run())

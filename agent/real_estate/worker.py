@@ -907,7 +907,7 @@ async def _classify_disconnect_with_llm(state: RealEstateState) -> bool:
 
     captured = {
         k: getattr(state, k, None)
-        for k in ("intent", "category", "unit_number", "floor_number", "bhk_config", "commercial_type",
+        for k in ("intent", "unit_number", "floor_number", "bhk_config", "commercial_type",
                   "approx_area_sqft", "furnishing_status", "expected_sale_price", "expected_monthly_rent")
         if getattr(state, k, None) not in (None, "")
     }
