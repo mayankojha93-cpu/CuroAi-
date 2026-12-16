@@ -59,7 +59,8 @@ _STRONG_VM_RE = re.compile(
     r"(?:say|tell\s+me)\s+who\s+you\s+are\s+and\s+why\s+you(?:'?re|\s+are)\s+calling|"
     r"person\s+you(?:'?re|\s+are)\s+trying\s+to\s+reach|(?:i'?ll|we'?ll)\s+let\s+them\s+know\s+you\s+called|"
     r"reason\s+for\s+(?:calling|your\s+call)|(?:i'?ll|we'?ll|let\s+me)\s+see\s+if\s+(?:the\s+)?person\s+is\s+available|"
-    r"voice\s*mail|mail\s*box|press\s+(star|hash|pound|\d)|please\s+(stay|hold)\s+on\s+the\s+line|"
+    r"voice\s*mail|mail\s*box|press\s+(star|hash|pound|\d)|please\s+(?:stay|hold)\s+on\s+the\s+line|"
+    r"if\s+you\s+record\s+your|thanks[,.!]?\s+please\s+(?:stay|hold)\s+on\b|"
     r"(?:the|this)\s+(?:number|subscriber|customer|mobile|person)\b[^.]{0,80}(?:not\s+reachable|switched\s+off|out\s+of\s+coverage)|(beep|tone)\s+ke\s+baad|"
     r"(?:dial|dialled)\s+kiya\s+(?:gaya|hua)|uplabdh\s+nahi\s+hai|sampark\s+nahi\s+ho\s+pa\s*raha|"
     r"(?:का|की|के|ka|ki|ke)\s+(?:पर्सनल\s+असिस्टेंट|personal\s+assistant|ai\s+assistant|एआई\s+असिस्टेंट)\s+(?:हूँ|हूं|hoon|hu)|"
@@ -991,8 +992,9 @@ class RealEstateTurnHandler:
         text = (text or "").strip()
         text_x = _augment_devanagari(text)   # Latin hints for Devanagari speech (regex checks below)
         kind = None
-        # Strong machine-only markers win even if the greeting also has human-sounding words.
-        if text and not self._re_state.is_interested and (_STRONG_VM_RE.search(text) or _MACHINE_ANNOUNCE_RE.search(text_x)):
+        # Strong machine-only markers win even if the greeting also has human-sounding words
+        # (and even if an earlier misheard turn accidentally set is_interested).
+        if text and (_STRONG_VM_RE.search(text) or (not self._re_state.is_interested and _MACHINE_ANNOUNCE_RE.search(text_x))):
             kind = "voicemail"
         # Safety override: carrier detection runs before property qualification or human engagement
         if kind is None and not _HUMAN_CALLBACK_RE.search(text_x) and not self._re_state.is_interested:
