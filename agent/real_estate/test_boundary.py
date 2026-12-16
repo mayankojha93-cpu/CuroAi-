@@ -840,3 +840,36 @@ def test_prefilled_category_does_not_trigger_engaged_intent_unclear():
             assert st.final_disposition == "Abruptly Disconnected Call", f"llm_disp={llm_disp} -> {st.final_disposition}"
 
     asyncio.run(_run())
+
+
+def test_garbled_utterance_and_abhi_nahi_kar_rahe_not_interested():
+    """Garbled 'Modhna' must not trigger customer_interested, and 'Abhi nahi kar rahe kuch bhi' overrides to Not Interested."""
+    import asyncio
+    from . import state as S
+    from . import tools as T
+    from . import worker as W
+
+    async def _run():
+        st = S.RealEstateState(owner_name="Sandhya Singhal", category="residential")
+        st.intro_completed = True
+        st.intro_question_spoken = True
+        st.last_user_text = "Modhna"
+        st.add_transcript("customer", "Modhna")
+        tools = T.RealEstateTools(st, None, None)
+        res = await tools.customer_interested(intent="lease")
+        assert res.startswith("REJECTED:"), res
+        assert st.is_interested is not True
+
+        # Even if is_interested had been set earlier, "Abhi nahi kar rahe kuch bhi" overrides to Not Interested
+        st2 = S.RealEstateState(owner_name="Sandhya Singhal", category="residential")
+        st2.is_interested = True
+        st2.intent = "lease"
+        st2.add_transcript("customer", "Modhna")
+        st2.add_transcript("customer", "Abhi nahi kar rahe kuch bhi.")
+        st2.final_disposition = "Abruptly Disconnected Call"
+        st2.outcome_posted = True
+        await W._finish_call(st2, recorder=None)
+        assert st2.final_disposition == "Not Interested", st2.final_disposition
+        assert st2.is_interested is False
+
+    asyncio.run(_run())
