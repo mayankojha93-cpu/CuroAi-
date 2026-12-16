@@ -755,3 +755,9 @@ def test_apple_call_screener_phrases_caught_even_if_is_interested_was_set():
             assert st.final_disposition == "Voicemail or IVR Detected"
 
     asyncio.run(_run())
+
+
+def test_hinglish_already_sold_is_explicit_refusal_not_engaged():
+    from agent.real_estate import tools as T
+    assert T.explicit_refusal("Maine already sell kar diya. Thank you.") is True
+    assert T.explicit_refusal("मैंने ऑलरेडी सेल कर दिया। थैंक यू।") is True
