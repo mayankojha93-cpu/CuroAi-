@@ -197,6 +197,14 @@ _LEAK_PATTERNS = [
 def _clean_leaks(s: str) -> str:
     for p in _LEAK_PATTERNS:
         s = p.sub('', s)
+    # Strip hallucinated bilingual Devanagari translations when Latin speech is already present
+    if re.search(r"[\u0900-\u097F]", s) and re.search(r"[A-Za-z]{2,}", s):
+        kept = [part.strip() for part in re.split(r"(?<=[.!?।])\s+", s) if part.strip() and not re.search(r"[\u0900-\u097F]", part)]
+        if kept:
+            s = " ".join(kept)
+        else:
+            s = re.sub(r"[\u0900-\u097F\u0964\u0965]+", "", s)
+            s = re.sub(r"\s{2,}", " ", s)
     return s.strip("` \n\t")
 
 
