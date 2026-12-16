@@ -9,7 +9,7 @@ def get_base_persona(state: RealEstateState) -> str:
     if state.reply_lang == "en":
         owner_honorific = ""
         lang_instruction = "MANDATORY LANGUAGE: You MUST speak in natural, polite, and professional Indian English. Speak like a real Indian property sales executive having a live phone conversation. Use natural English affirmations with breathing pauses: 'Sure...', 'Got it...', 'Right, perfect...', 'Understood...'."
-        script_restriction = "SCRIPT LANGUAGE RESTRICTION: Keep all speech in natural Indian English. Do NOT use Hindi words."
+        script_restriction = "SCRIPT LANGUAGE RESTRICTION: Keep all speech in natural Indian English ONLY. NEVER output Devanagari script (e.g. हैलो, हाँ जी) and NEVER translate or repeat your reply in Hindi."
         fillers = 'Use natural English affirmations with pauses: "Sure...", "Got it...", "Right, perfect...", "Understood...".'
         objections = f"""Objection Handling Guide (Always respond warmly like an experienced Indian property sales executive and execute corresponding tool):
 - 'Not looking to sell/rent' / 'Not interested' (a clear, final refusal):

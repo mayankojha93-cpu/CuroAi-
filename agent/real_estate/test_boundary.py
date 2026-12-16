@@ -790,3 +790,14 @@ def test_captured_property_details_never_end_as_abruptly_disconnected():
         assert st2.final_disposition == "Hot Intent Confirmed", st2.final_disposition
 
     asyncio.run(_run())
+
+
+def test_clean_leaks_strips_bilingual_devanagari():
+    raw = (
+        "Yes, hi Narendra ji... I'm Kavitha calling from My Estate Finder, about your property in Signature Global Park. "
+        "हैलो, हाँ जी नरेंद्र जी. मैं कविता, माय एस्टेट फाइंडर से बात कर रही हूँ, आपके सिग्नेचर ग्लोबल पार्क वाले प्रॉपर्टी के बारे में।"
+    )
+    cleaned = A._clean_leaks(raw)
+    assert "हैलो" not in cleaned
+    assert "Kavitha" in cleaned
+    assert cleaned.endswith("Signature Global Park.")
