@@ -356,13 +356,20 @@ export const CampaignOverview: React.FC<CampaignOverviewProps> = ({
                   gap: 12,
                   marginBottom: 10,
                 }}>
-                  <h3 style={{
-                    fontSize: '0.98rem',
-                    fontWeight: 700,
-                    color: '#FFFFFF',
-                    lineHeight: 1.35,
-                    flex: 1,
-                  }}>
+                  <h3
+                    title={camp.name}
+                    style={{
+                      fontSize: '0.98rem',
+                      fontWeight: 700,
+                      color: '#FFFFFF',
+                      lineHeight: 1.35,
+                      flex: 1,
+                      minWidth: 0,
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
                     {camp.name}
                   </h3>
 
