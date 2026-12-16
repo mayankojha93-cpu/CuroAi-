@@ -168,11 +168,15 @@ export async function initiateExotelWssCall(params: ExotelWssCallParams): Promis
     }
 
     logger.error({ callId: params.callId, errorMsg, json }, 'Exotel WSS call initiation rejected');
+    const isPerNumberRejection = /isd|dnd|ndnc|trai|invalid.*number|unallocated|blacklisted|blocked/i.test(String(errorMsg));
     if (
-      response.status === 401 ||
-      response.status === 402 ||
-      response.status === 403 ||
-      /insufficient|balance|credit|unauthorized|invalid.*sid/i.test(String(errorMsg))
+      !isPerNumberRejection &&
+      (
+        response.status === 401 ||
+        response.status === 402 ||
+        response.status === 403 ||
+        /insufficient|balance|credit|unauthorized|invalid.*sid/i.test(String(errorMsg))
+      )
     ) {
       void providerAlertService.reportAlert({
         provider: 'exotel',
