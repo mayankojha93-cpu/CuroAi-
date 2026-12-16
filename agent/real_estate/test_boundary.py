@@ -761,3 +761,32 @@ def test_hinglish_already_sold_is_explicit_refusal_not_engaged():
     from agent.real_estate import tools as T
     assert T.explicit_refusal("Maine already sell kar diya. Thank you.") is True
     assert T.explicit_refusal("मैंने ऑलरेडी सेल कर दिया। थैंक यू।") is True
+
+
+def test_captured_property_details_never_end_as_abruptly_disconnected():
+    import asyncio
+    from agent.real_estate import state as S, worker as W
+
+    async def _run():
+        # Case 1: Caller gave unit & floor without customer_interested() -> Engaged Intent Unclear (not Abruptly Disconnected)
+        st = S.RealEstateState(owner_name="Neha")
+        st.unit_number = "55"
+        st.floor_number = "3"
+        st.add_transcript("customer", "55 third floor")
+        st.final_disposition = "Abruptly Disconnected Call"
+        st.outcome_posted = True
+        await W._finish_call(st, recorder=None)
+        assert st.final_disposition == "Engaged Intent Unclear", st.final_disposition
+
+        # Case 2: Caller said Yes (is_interested=True) and gave unit & floor -> Hot Intent Confirmed
+        st2 = S.RealEstateState(owner_name="Neha")
+        st2.is_interested = True
+        st2.unit_number = "55"
+        st2.floor_number = "3"
+        st2.add_transcript("customer", "Yes 55 third floor")
+        st2.final_disposition = "Abruptly Disconnected Call"
+        st2.outcome_posted = True
+        await W._finish_call(st2, recorder=None)
+        assert st2.final_disposition == "Hot Intent Confirmed", st2.final_disposition
+
+    asyncio.run(_run())

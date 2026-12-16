@@ -987,6 +987,14 @@ async def _classify_disconnect_with_llm(state: RealEstateState) -> bool:
                             if not any(kw in cust_text for kw in _engaged_kw):
                                 logger.info("🛡️ Overriding false Engaged Intent Unclear (no captured slots or engagement keywords) -> Abruptly Disconnected Call")
                                 disp = "Abruptly Disconnected Call"
+                    if disp == "Abruptly Disconnected Call" and captured:
+                        if state.is_interested or (state.intent or "").lower() in ("sale", "sell", "rent", "lease"):
+                            logger.info(f"🛡️ Overriding false Abruptly Disconnected Call (captured={list(captured.keys())}) -> Hot Intent Confirmed")
+                            disp = "Hot Intent Confirmed"
+                            parsed["is_interested"] = True
+                        else:
+                            logger.info(f"🛡️ Overriding false Abruptly Disconnected Call (captured={list(captured.keys())}) -> Engaged Intent Unclear")
+                            disp = "Engaged Intent Unclear"
                     if disp in _ALLOWED_LLM_DISPOSITIONS:
                         state.final_disposition = disp
                         if parsed.get("is_interested") in (True, False):
