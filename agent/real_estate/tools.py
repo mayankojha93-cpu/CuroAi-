@@ -203,12 +203,16 @@ _EXPLICIT_REFUSAL_PHRASES = re.compile(
     r"|(?:kat|kaat)\s*(?:karo|do|kijiye|kar\s*do)|call\s*(?:kaat|kat)\s*(?:do|karo)|cut\s*the\s*call|phone\s*(?:rakho|kaato|kaat\s*do)"
     r"|(?:kyun|kyon|why)\s*(?:bechn[aei]|den[aei]|chahenge|chahein)"
     r"|never\s*call|stop\s*calling"
+    r"|already\s+(?:sell|sold|rent|rented|leased|disposed)(?:\s+(?:kar\s*diya|ho\s*gaya|kardiya))?"
+    r"|(?:sell|bech)\s+(?:kar\s+)?diya|bik\s+gaya"
     r")\b",
     re.IGNORECASE,
 )
 
 _EXPLICIT_REFUSAL_DEV = re.compile(
-    r"(नहीं\s*(बेचना|देना|करना|चाहिए|बताना)|(बेचना|देना)\s*नहीं|इंटरेस्टेड\s*नहीं|रुचि\s*नहीं|कॉल\s*मत\s*करो|फोन\s*मत|कॉल\s*काटो|काट\s*दो)"
+    r"(नहीं\s*(बेचना|देना|करना|चाहिए|बताना)|(बेचना|देना)\s*नहीं|इंटरेस्टेड\s*नहीं|रुचि\s*नहीं|"
+    r"कॉल\s*मत\s*करो|फोन\s*मत|कॉल\s*काटो|काट\s*दो|"
+    r"ऑलरेडी\s*(?:सेल|रेंट|लीज|बेच)|(?:सेल|बेच)\s*(?:कर\s*)?दिया|बिक\s*गया|रेंट\s*पर\s*दे\s*दिया)"
 )
 
 # "Broker nahi chahiye" / "no agents" = the caller refuses BROKERS, not the call. Stripped before refusal matching.

@@ -973,15 +973,20 @@ async def _classify_disconnect_with_llm(state: RealEstateState) -> bool:
                             logger.info("🛡️ Overriding false Hot Intent Confirmed (no sell/rent intent or captured slots) -> Abruptly Disconnected Call")
                             disp = "Abruptly Disconnected Call"
                     if disp == "Engaged Intent Unclear" and not captured and not getattr(state, "valuation_requested", False):
-                        _engaged_kw = (
-                            "price", "rate", "value", "valuation", "worth", "bhk", "sqft", "sq ft",
-                            "gaj", "marla", "yard", "floor", "unit", "flat", "plot", "shop", "office",
-                            "advisor", "human", "agent", "kitna", "kitne", "kimat", "keemat", "daam",
-                            "bhaav", "bhav", "crore", "lakh", "lac", "furnished", "unfurnished", "rent", "sell",
-                        )
-                        if not any(kw in cust_text for kw in _engaged_kw):
-                            logger.info("🛡️ Overriding false Engaged Intent Unclear (no captured slots or engagement keywords) -> Abruptly Disconnected Call")
-                            disp = "Abruptly Disconnected Call"
+                        if explicit_refusal(cust_text) or _is_bare_refusal(cust_text) or _DIRECT_NOT_INTERESTED.search(cust_text):
+                            logger.info("🛡️ Overriding false Engaged Intent Unclear (caller refused/already sold) -> Not Interested")
+                            disp = "Not Interested"
+                            parsed["is_interested"] = False
+                        else:
+                            _engaged_kw = (
+                                "price", "rate", "value", "valuation", "worth", "bhk", "sqft", "sq ft",
+                                "gaj", "marla", "yard", "floor", "unit", "flat", "plot", "shop", "office",
+                                "advisor", "human", "agent", "kitna", "kitne", "kimat", "keemat", "daam",
+                                "bhaav", "bhav", "crore", "lakh", "lac", "furnished", "unfurnished", "rent", "sell",
+                            )
+                            if not any(kw in cust_text for kw in _engaged_kw):
+                                logger.info("🛡️ Overriding false Engaged Intent Unclear (no captured slots or engagement keywords) -> Abruptly Disconnected Call")
+                                disp = "Abruptly Disconnected Call"
                     if disp in _ALLOWED_LLM_DISPOSITIONS:
                         state.final_disposition = disp
                         if parsed.get("is_interested") in (True, False):
