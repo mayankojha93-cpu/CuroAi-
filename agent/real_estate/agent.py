@@ -420,6 +420,8 @@ _REFUSAL_FILL = {"toh", "to", "ji", "jee", "sir", "bilkul", "bas", "bhi", "yar",
 _DIRECT_NOT_INTERESTED = re.compile(
     r"\b("
     r"not\s+interested|nahi\s+bechna|nahi\s+dena|nahi\s+chahiye|nahi\s+karna|nahi\s+karne|"
+    r"abhi\s+(?:nahi|nhi)\s+kar\s*(?:rahe|rhi|raha|rha)(?:\s+(?:kuch|kuchh)(?:\s+bhi)?)?|"
+    r"(?:kuch|kuchh)\s+bhi\s+(?:nahi|nhi)(?:\s+kar\s*(?:rahe|rhi|raha|rha))?|"
     r"(?:bechna|dena|rent\s*(?:karna|pe\s*dena)|sell\s*karna)\s+(?:nahi|nhi)(?:\s+(?:chaht[aei]|hai|h))?|"
     r"already\s+(?:sold|rented(?:\s*out)?|rent\s*(?:par|pe)\s*(?:diya|di|de\s*diya|de\s*di|hai|hua|huya)|kiray[ae]\s*(?:par|pe)\s*(?:diya|di|de\s*diya|hai)|showed|given|let\s*out|disposed)|"
     r"(?:rent|kiray[ae])\s*(?:par|pe)\s*(?:diya|de\s*diya|de\s*di|chuka|chuki)(?:\s*hua)?|"

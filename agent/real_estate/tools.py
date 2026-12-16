@@ -818,11 +818,37 @@ class RealEstateTools:
                 "Do NOT treat this as interest and do NOT ask property details or callback questions. "
                 "Call `mark_not_interested(caller_words=...)` immediately."
             )
+        if heard and re.search(
+            r"\b(abhi\s+(?:nahi|nhi)|kuch\s+(?:bhi\s+)?nahi|not\s+right\s+now|no\s+plans?|nothing\s+(?:right\s+now|at\s+the\s+moment))\b",
+            heard,
+            re.I,
+        ):
+            logger.warning(f"🛑 customer_interested rejected on soft refusal utterance: '{heard}'")
+            return (
+                "REJECTED: The caller said they have no plans right now ('abhi nahi' / 'nothing right now'). "
+                "Do NOT call `customer_interested()`. Either offer a callback (`schedule_callback`) or close politely with `mark_not_interested()`."
+            )
         bare_rejection = self._reject_if_bare_intro_ack("customer_interested")
         if bare_rejection:
             return bare_rejection
         context_speech = self.state.get_recent_speech_context(max_turns=3)
         spoken_intent = classify_intent(context_speech)
+        if (
+            self.state.step == RealEstateStep.INTRODUCTION
+            and not spoken_intent
+            and heard
+            and len(re.findall(r"[A-Za-z\u0900-\u097F]+", heard)) <= 2
+            and not re.search(
+                r"\b(yes|yeah|yep|sure|haan|haanji|ji|ok|okay|interested|plan|thinking|soch|share|details|batao|chaliye)\b",
+                heard,
+                re.I,
+            )
+        ):
+            logger.warning(f"🛑 customer_interested rejected on ungrounded short/garbled utterance: '{heard}'")
+            return (
+                "REJECTED: The caller's short utterance ('" + heard + "') does NOT confirm sell/rent interest. "
+                "Do NOT assume interest. Politely ask: 'Are you looking to sell or rent out your property?'"
+            )
         if (
             self.state.step == RealEstateStep.INTRODUCTION
             and not getattr(self.state, "intro_question_spoken", False)
