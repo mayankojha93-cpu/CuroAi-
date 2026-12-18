@@ -355,8 +355,8 @@ def test_interrupted_dual_demand_hook_allows_retry():
     from agent.real_estate import state as S, pipecat_adapter as PA
 
     hook = (
-        "We at My Estate Finder currently have buyers and tenants looking for properties in M Three M Merlin. "
-        "Just wanted to check, would you be open to selling or renting out your flat if you received a good offer?"
+        "We have buyers and tenants looking in M Three M Merlin at My Estate Finder. "
+        "Would you consider selling or renting your flat for a good offer?"
     )
 
     async def _run():
@@ -371,7 +371,7 @@ def test_interrupted_dual_demand_hook_allows_retry():
         assert queued is not None
         assert st.intro_question_spoken is True
 
-        tracker._spoken_chunks.append("We at My Estate Fin")
+        tracker._spoken_chunks.append("We have buyers and ten")
         tracker._flush_spoken_turn(interrupted=True)
         assert st.intro_question_spoken is False
 
@@ -387,8 +387,8 @@ def test_new_caller_turn_never_dropped_to_silence_on_repeat():
     from agent.real_estate import state as S, pipecat_adapter as PA
 
     hook_hi = (
-        "Humare paas My Estate Finder par abhi Palm Drive mein buyers aur tenants dono hain. "
-        "Bas ye jaan na tha, agar aapko achha offer mile, toh kya aap apna flat sell ya rent par dene ke liye open hain?"
+        "My Estate Finder par abhi Palm Drive ke liye buyers aur tenants hain. "
+        "Achha offer mile toh kya aap flat sell ya rent par dena chahenge?"
     )
 
     async def _run():
@@ -698,8 +698,8 @@ def test_self_echo_from_speakerphone_is_dropped_by_turn_gate():
         st = S.RealEstateState(owner_name="Mohit")
         initial_ts = st.last_activity_time
         st.last_bot_utterance = (
-            "We at My Estate Finder currently have buyers and tenants looking for properties in Palm Drive. "
-            "Just wanted to check, would you be open to selling or renting out your flat if you received a good offer?"
+            "We have buyers and tenants looking in Palm Drive at My Estate Finder. "
+            "Would you consider selling or renting your flat for a good offer?"
         )
         logged = []
         pushed = []
@@ -718,9 +718,9 @@ def test_self_echo_from_speakerphone_is_dropped_by_turn_gate():
         gate.push_frame = _fake_push
 
         # Echoed substrings of Kavitha's own voice must be dropped
-        await gate._dispatch_user_turn(object(), None, "looking for properties in Palm Drive", 1)
-        await gate._dispatch_user_turn(object(), None, "if you received a good offer", 2)
-        await gate._dispatch_user_turn(object(), None, "selling or renting out your flat", 3)
+        await gate._dispatch_user_turn(object(), None, "buyers and tenants looking in Palm Drive", 1)
+        await gate._dispatch_user_turn(object(), None, "your flat for a good offer", 2)
+        await gate._dispatch_user_turn(object(), None, "consider selling or renting your flat", 3)
         assert logged == []
         assert pushed == []
         assert st.last_activity_time == initial_ts
@@ -873,3 +873,11 @@ def test_garbled_utterance_and_abhi_nahi_kar_rahe_not_interested():
         assert st2.is_interested is False
 
     asyncio.run(_run())
+
+
+def test_tts_cache_key_normalizes_minor_punctuation():
+    import cached_sarvam_tts as C
+
+    k1 = C._cache_key(model="bulbul:v3", voice="kavitha", language="en-IN", sample_rate=8000, pace=1.0, text="Got it...  semi-furnished .")
+    k2 = C._cache_key(model="bulbul:v3", voice="kavitha", language="en-IN", sample_rate=8000, pace=1.0, text="Got it. semi-furnished.")
+    assert k1 == k2

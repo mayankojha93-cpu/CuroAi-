@@ -57,6 +57,9 @@ services:
     environment:
       BACKEND_URL: http://backend:3000
       EXOTEL_BRIDGE_PORT: 8088
+      TTS_CACHE_DIR: /app/tts_cache
+    volumes:
+      - tts_cache_data:/app/tts_cache
     ports:
       - "8088:8088"
     depends_on:
@@ -66,3 +69,4 @@ services:
 volumes:
   postgres_data:
   recordings_data:
+  tts_cache_data:

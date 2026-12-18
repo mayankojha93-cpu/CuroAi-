@@ -1183,19 +1183,19 @@ class RealEstateTurnHandler:
                 prop_word = "commercial property" if (state.category or "").lower() == "commercial" else "flat"
                 if state.reply_lang == "en":
                     q = (
-                        f"We at My Estate Finder currently have buyers and tenants looking for properties in {loc}. "
-                        f"Just wanted to check, would you be open to selling or renting out your {prop_word} if you received a good offer?"
+                        f"We have buyers and tenants looking in {loc} at My Estate Finder. "
+                        f"Would you consider selling or renting your {prop_word} for a good offer?"
                         if loc
-                        else f"We at My Estate Finder currently have buyers and tenants looking for properties in your area. "
-                        f"Just wanted to check, would you be open to selling or renting out your {prop_word} if you received a good offer?"
+                        else f"We have buyers and tenants looking in your area at My Estate Finder. "
+                        f"Would you consider selling or renting your {prop_word} for a good offer?"
                     )
                 else:
                     q = (
-                        f"Humare paas My Estate Finder par abhi {loc} mein buyers aur tenants dono hain. "
-                        f"Bas ye jaan na tha, agar aapko achha offer mile, toh kya aap apna {prop_word} sell ya rent par dene ke liye open hain?"
+                        f"My Estate Finder par abhi {loc} ke liye buyers aur tenants hain. "
+                        f"Achha offer mile toh kya aap {prop_word} sell ya rent par dena chahenge?"
                         if loc
-                        else f"Humare paas My Estate Finder par abhi aapke area mein buyers aur tenants dono hain. "
-                        f"Bas ye jaan na tha, agar aapko achha offer mile, toh kya aap apna {prop_word} sell ya rent par dene ke liye open hain?"
+                        else f"My Estate Finder par abhi aapke area ke liye buyers aur tenants hain. "
+                        f"Achha offer mile toh kya aap {prop_word} sell ya rent par dena chahenge?"
                     )
                 state.intro_question_spoken = True
                 state.hook_spoken_at_turn = int(getattr(state, "turn_count", 0) or 0)
