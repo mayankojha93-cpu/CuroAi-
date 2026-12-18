@@ -1,6 +1,7 @@
 import hashlib
 import logging
 import os
+import re
 from collections import OrderedDict
 from pathlib import Path
 from typing import AsyncGenerator, Optional
@@ -19,6 +20,13 @@ _CACHE_DIR = Path(os.getenv("TTS_CACHE_DIR", "./tts_cache"))
 _mem_cache: "OrderedDict[str, bytes]" = OrderedDict()
 
 
+def _normalize_cache_text(text: str) -> str:
+    s = re.sub(r"\s+", " ", (text or "").strip())
+    s = re.sub(r"\.{2,}", ".", s)
+    s = re.sub(r"\s+([.,!?।])", r"\1", s)
+    return s
+
+
 def _cache_key(
     *,
     model: Optional[str],
@@ -28,7 +36,8 @@ def _cache_key(
     pace: Optional[float],
     text: str,
 ) -> str:
-    raw = f"{model}|{voice}|{language}|{sample_rate}|{pace}|{text.strip()}"
+    norm = _normalize_cache_text(text)
+    raw = f"{model}|{voice}|{language}|{sample_rate}|{pace}|{norm}"
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 

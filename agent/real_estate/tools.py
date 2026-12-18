@@ -585,8 +585,8 @@ class RealEstateTools:
         "Perfect... ",
         "Okay, great... ",
     )
-    _SHORT_ACK_HI = ("achha ji", "theek hai ji", "perfect", "noted ji", "great", "bilkul")
-    _SHORT_ACK_EN = ("got it", "perfect", "noted", "great", "alright")
+    _SHORT_ACK_HI = ("achha ji", "theek hai ji", "noted ji")
+    _SHORT_ACK_EN = ("got it", "noted", "perfect")
 
     def _pick(self, pool):
         """Random choice that never repeats the previous acknowledgement (same opening word every turn

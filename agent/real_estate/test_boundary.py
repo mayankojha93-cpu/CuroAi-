@@ -873,3 +873,11 @@ def test_garbled_utterance_and_abhi_nahi_kar_rahe_not_interested():
         assert st2.is_interested is False
 
     asyncio.run(_run())
+
+
+def test_tts_cache_key_normalizes_minor_punctuation():
+    import cached_sarvam_tts as C
+
+    k1 = C._cache_key(model="bulbul:v3", voice="kavitha", language="en-IN", sample_rate=8000, pace=1.0, text="Got it...  semi-furnished .")
+    k2 = C._cache_key(model="bulbul:v3", voice="kavitha", language="en-IN", sample_rate=8000, pace=1.0, text="Got it. semi-furnished.")
+    assert k1 == k2
