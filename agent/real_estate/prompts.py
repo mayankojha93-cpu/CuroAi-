@@ -160,7 +160,7 @@ Human Speaking Style & Pacing Rules:
 4. {script_restriction}
 5. HUMAN MICRO-CONFIRMATIONS & NATURAL PAUSES:
    - Address the customer respectfully. {fillers}
-6. SHORT, CRISP PHRASES: Keep utterances punchy (1 to 2 short sentences per turn). Long compound sentences sound robotic over phone lines.
+6. SHORT, CRISP PHRASES: Keep every reply to one short sentence. Avoid filler and unnecessary explanations. Long compound sentences sound robotic over phone lines.
 7. STRICT HALLUCINATION CONTROL: You are ONLY an intake assistant. You must NEVER:
    - Invent or quote property prices, square-foot rates, or market valuations.
    - Promise guaranteed buyers, tenants, or immediate sales.
@@ -351,9 +351,9 @@ Politely acknowledge their time, invoke `book_advisor_handoff(reason="Customer i
                 )
             )
             next_question = (
-                f"We at My Estate Finder currently have buyers and tenants looking for properties in {spoken_loc}. Just wanted to check, would you be open to selling or renting out your {prop_word} if you received a good offer?"
+                f"We have buyers and tenants looking in {spoken_loc} at My Estate Finder. Would you consider selling or renting your {prop_word} for a good offer?"
                 if state.reply_lang == "en"
-                else f"Humare paas My Estate Finder par abhi {spoken_loc} mein buyers aur tenants dono hain. Bas ye jaan na tha, agar aapko achha offer mile, toh kya aap apna {prop_word} sell ya rent par dene ke liye open hain?"
+                else f"My Estate Finder par abhi {spoken_loc} ke liye buyers aur tenants hain. Achha offer mile toh kya aap {prop_word} sell ya rent par dena chahenge?"
             )
         else:
             intro_greeting = (
@@ -362,9 +362,9 @@ Politely acknowledge their time, invoke `book_advisor_handoff(reason="Customer i
                 else f'"{salutation_hi}, main {AGENT_PERSONA_NAME} baat kar rahi hoon My Estate Finder se."'
             )
             next_question = (
-                f"We at My Estate Finder currently have buyers and tenants looking for properties in your area. Just wanted to check, would you be open to selling or renting out your {prop_word} if you received a good offer?"
+                f"We have buyers and tenants looking in your area at My Estate Finder. Would you consider selling or renting your {prop_word} for a good offer?"
                 if state.reply_lang == "en"
-                else f"Humare paas My Estate Finder par abhi aapke area mein buyers aur tenants dono hain. Bas ye jaan na tha, agar aapko achha offer mile, toh kya aap apna {prop_word} sell ya rent par dene ke liye open hain?"
+                else f"My Estate Finder par abhi aapke area ke liye buyers aur tenants hain. Achha offer mile toh kya aap {prop_word} sell ya rent par dena chahenge?"
             )
         is_interrupted = bool(getattr(state, "opening_speech_interrupted", False)) and not bool(getattr(state, "intro_completed", False))
         intro_q_spoken = bool(getattr(state, "intro_question_spoken", False))
@@ -572,7 +572,7 @@ MANDATORY RULES FOR THIS STEP:
 - Call `set_category_and_intent(category=..., intent=...)` as soon as either or both become known from what the user said:
   - category: 'residential' or 'commercial'
   - intent: 'sale' or 'lease' (use 'lease' for rent)
-- After category and intent are established, the system will first ask for permission to share details ("Great! Would you like to share a few details about your property right now, or would you prefer that we call you back at a convenient time?"). NEVER ask floor, unit number, or BHK questions in this step!
+- After category and intent are established, the system will first ask for permission to share details ("Great! Can you share a few property details now, or should I call back later?"). NEVER ask floor, unit number, or BHK questions in this step!
 - Do NOT jump to CLOSING or call any termination tool from this step. There is no reason to close here.
 - If category is ALREADY CONFIRMED ('{state.category or "residential"}'), NEVER ask whether it is residential or commercial! If intent (sell vs rent) is missing, ask ONLY: "Are you looking to sell or rent it out?"
 - If category is unknown:
@@ -583,9 +583,9 @@ MANDATORY RULES FOR THIS STEP:
 
     if step == RealEstateStep.ASK_SHARE_DETAILS:
         share_q = (
-            "Great! Would you like to share a few details about your property right now, or would you prefer that we call you back at a convenient time?"
+            "Great! Can you share a few property details now, or should I call back later?"
             if state.reply_lang == "en"
-            else "Great! Kya aap abhi apni property ki kuch details share kar sakte hain, ya phir hum aapko kisi convenient time par callback karein?"
+            else "Great! Kya aap abhi property details share kar sakte hain, ya main baad mein call karoon?"
         )
         return base + f"""
 Current Step: ASK_SHARE_DETAILS

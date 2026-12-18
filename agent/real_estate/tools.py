@@ -797,7 +797,7 @@ class RealEstateTools:
                 )
             return (
                 "REJECTED: The caller only gave a brief greeting/acknowledgement and has NOT said whether they want to sell or rent. "
-                "Do NOT end the call and do NOT assume sale or rent. Ask the Dual-Demand Hook: 'We at My Estate Finder currently have buyers and tenants looking for properties in your area. Just wanted to check, would you be open to selling or renting out your flat if you received a good offer?'"
+                "Do NOT end the call and do NOT assume sale or rent. Ask the Dual-Demand Hook: 'We have buyers and tenants looking in your area at My Estate Finder. Would you consider selling or renting your flat for a good offer?'"
             )
         return None
 
@@ -862,7 +862,7 @@ class RealEstateTools:
                 )
             return (
                 "REJECTED: The Dual-Demand Hook has NOT been asked yet and the caller has not stated sell or rent. "
-                "Do NOT assume sale or rent. Ask the Dual-Demand Hook: 'We at My Estate Finder currently have buyers and tenants looking for properties in your area. Just wanted to check, would you be open to selling or renting out your flat if you received a good offer?'"
+                "Do NOT assume sale or rent. Ask the Dual-Demand Hook: 'We have buyers and tenants looking in your area at My Estate Finder. Would you consider selling or renting your flat for a good offer?'"
             )
         self.state.is_interested = True
         self._apply_standalone()
@@ -888,9 +888,9 @@ class RealEstateTools:
         if self.state.category and self.state.intent:
             await self._go(RealEstateStep.ASK_SHARE_DETAILS)
             share_q = (
-                "Great! Would you like to share a few details about your property right now, or would you prefer that we call you back at a convenient time?"
+                "Great! Can you share a few property details now, or should I call back later?"
                 if self.state.reply_lang == "en"
-                else "Great! Kya aap abhi apni property ki kuch details share kar sakte hain, ya phir hum aapko kisi convenient time par callback karein?"
+                else "Great! Kya aap abhi property details share kar sakte hain, ya main baad mein call karoon?"
             )
             return self._fast(
                 share_q,
@@ -1010,9 +1010,9 @@ class RealEstateTools:
         # Location, category, and intent are all established -> Ask permission to share details first
         await self._go(RealEstateStep.ASK_SHARE_DETAILS)
         share_q = (
-            "Great! Would you like to share a few details about your property right now, or would you prefer that we call you back at a convenient time?"
+            "Great! Can you share a few property details now, or should I call back later?"
             if self.state.reply_lang == "en"
-            else "Great! Kya aap abhi apni property ki kuch details share kar sakte hain, ya phir hum aapko kisi convenient time par callback karein?"
+            else "Great! Kya aap abhi property details share kar sakte hain, ya main baad mein call karoon?"
         )
         return self._fast(
             share_q,
@@ -1609,9 +1609,9 @@ class RealEstateTools:
             loc_en = loc or "your area"
             loc_hi = loc or "aapke area"
             wa_offer = (
-                f"Got it, no worries at all! Just for your reference, would you like me to WhatsApp you the current sale and rental rates in {loc_en}? It might be useful whenever you decide to sell or rent."
+                f"No worries! Would you like the current sale and rental rates in {loc_en} on WhatsApp for reference?"
                 if self.state.reply_lang == "en"
-                else f"Theek hai, koi baat nahi! Bas reference ke liye, kya main aapko WhatsApp par {loc_hi} ke current sale aur rental rates share kar doon? Future mein aapke kaam aa sakte hain."
+                else f"Koi baat nahi! Kya main aapko {loc_hi} ke current sale aur rental rates WhatsApp par bhej doon?"
             )
             return (
                 f"Do NOT end the call yet! Speak this exact offer: \"{wa_offer}\" "
@@ -1696,9 +1696,9 @@ class RealEstateTools:
             ):
                 await self._go(RealEstateStep.ASK_SHARE_DETAILS)
                 next_q = (
-                    "Great! Would you like to share a few details about your property right now, or would you prefer that we call you back at a convenient time?"
+                    "Great! Can you share a few property details now, or should I call back later?"
                     if self.state.reply_lang == "en"
-                    else "Great! Kya aap abhi apni property ki kuch details share kar sakte hain, ya phir hum aapko kisi convenient time par callback karein?"
+                    else "Great! Kya aap abhi property details share kar sakte hain, ya main baad mein call karoon?"
                 )
                 logger.info(f"💰 Pricing question before intake at {self.state.step.value} -> asking permission first: {next_q}")
                 return (
