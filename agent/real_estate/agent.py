@@ -430,7 +430,8 @@ _DIRECT_NOT_INTERESTED = re.compile(
     r"(?:bech|de)\s*(?:diya|di|chuke|chuki|hain)|beche\s*(?:hue|huye)|"
     r"bech\s*ke\s*(?:\d+\s*(?:saal|sal|mahine|months?|years?)\s*)?(?:ho\s*gaye|ho\s*gaya|gaye)|bik\s*gay[aei]|"
     r"koi\s*(?:bhi\s*)?property\s*(?:nahi|nhi)|"
-    r"kat\s+karo|kaat\s+do|kaato|kaat\s*karo|call\s+kaat[a-z]*|phone\s+kaat[a-z]*|cut\s+the\s+call"
+    r"kat\s+karo|kaat\s+do|kaato|kaat\s*karo|call\s+kaat[a-z]*|phone\s+kaat[a-z]*|cut\s+the\s+call|"
+    r"bhencho[dt]?|behencho[dt]?|madarcho[dt]?|bhosdik[ey]|chutiy[ae]|fuck\s+off"
     r")\b"
     r"|(नॉट\s*इंटरेस्टेड|नहीं\s*बेचना|नहीं\s*देना|नहीं\s*चाहिए|कॉल\s*काटो|काट\s*दो)",
     re.I,

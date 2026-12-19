@@ -880,13 +880,19 @@ export class CampaignService {
       const reStats = await pool.query(
         `SELECT
            COALESCE(rl.total_attempts, 0)::int AS att,
-           (rl.lead_status IN ('QUALIFIED', 'NOT_INTERESTED', 'DO_NOT_CALL', 'WRONG_NUMBER', 'CALLBACK', 'WHATSAPP_REQUESTED')) AS is_completed,
+           NOT (
+             rl.lead_status NOT IN ('NOT_INTERESTED', 'DO_NOT_CALL', 'DNC', 'WRONG_NUMBER', 'QUALIFIED', 'CALLBACK', 'WHATSAPP_REQUESTED', 'DISCONNECTED')
+             AND (
+               (COALESCE(rl.total_attempts, 0) = 0 AND rl.lead_status = 'NEW')
+               OR rl.current_disposition = ANY($2::text[])
+             )
+           ) AS is_completed,
            COUNT(*)::int AS cnt
          FROM real_estate_leads rl
          WHERE rl.campaign_id = $1
             OR rl.id IN (SELECT DISTINCT re_lead_id FROM calls WHERE campaign_id = $1 AND re_lead_id IS NOT NULL)
          GROUP BY COALESCE(rl.total_attempts, 0), is_completed`,
-        [campaignId]
+        [campaignId, RETRIABLE_RE_DISPOSITIONS]
       );
       rows = reStats.rows;
     }
