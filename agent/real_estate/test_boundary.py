@@ -942,3 +942,30 @@ def test_clarifying_selling_or_buying_does_not_confirm_interest():
         assert st.is_interested is not True
 
     asyncio.run(_run())
+
+
+def test_relocate_and_profanity_do_not_confirm_interest():
+    """'Relocate my property to Dubai' is rejected; profanity overrides to Not Interested."""
+    import asyncio
+    from . import state as S, tools as T, worker as W
+
+    async def _run():
+        st = S.RealEstateState(owner_name="Pragya", category="residential")
+        st.intro_completed = True
+        st.last_user_text = "I am looking to relocate my property to Dubai."
+        st.add_transcript("customer", st.last_user_text)
+        tools = T.RealEstateTools(st, None, None)
+        res = await tools.customer_interested(intent="sale")
+        assert res.startswith("REJECTED:"), res
+
+        st2 = S.RealEstateState(owner_name="Pragya", category="residential")
+        st2.is_interested = True
+        st2.intent = "sale"
+        st2.add_transcript("customer", "Are bhencho")
+        st2.final_disposition = "Abruptly Disconnected Call"
+        st2.outcome_posted = True
+        await W._finish_call(st2, recorder=None)
+        assert st2.final_disposition == "Not Interested", st2.final_disposition
+        assert st2.is_interested is False
+
+    asyncio.run(_run())

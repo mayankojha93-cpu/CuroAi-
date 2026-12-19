@@ -845,6 +845,12 @@ class RealEstateTools:
             return bare_rejection
         context_speech = self.state.get_recent_speech_context(max_turns=3)
         spoken_intent = classify_intent(context_speech)
+        if heard and not spoken_intent and re.search(r"\b(relocate|move\s+my\s+property)\b", heard, re.I):
+            logger.warning(f"🛑 customer_interested rejected on non-sell/rent request: '{heard}'")
+            return (
+                "REJECTED: The caller asked about relocating/moving a property, NOT selling or renting. "
+                "Clarify briefly that we only handle selling or renting properties, and ask if they want to sell or rent."
+            )
         if (
             self.state.step == RealEstateStep.INTRODUCTION
             and not spoken_intent
