@@ -12,7 +12,7 @@ import {
   Volume2
 } from 'lucide-react';
 import type { CallRecord } from '../../types';
-import { initiateTestCall, fetchTestCallHistory } from '../../services/api.service';
+import { initiateTestCall, fetchTestCallHistory, fetchTestCallerIds } from '../../services/api.service';
 import { CallDetailModal } from './CallDetailModal';
 import { useAuth } from '../../context/AuthContext';
 import { cleanEnglishOnly } from '../../utils/textUtils';
@@ -63,6 +63,19 @@ export const TestCallView: React.FC<TestCallViewProps> = ({ onSelectCall }) => {
     isRealEstate ? 'My Estate Finder — Property Intake (Priya)' : 'Airtel Wi-Fi Router Return'
   );
   const [selectedLanguage, setSelectedLanguage] = useState(() => 'English');
+  const [callerIds, setCallerIds] = useState<string[]>([]);
+  const [selectedCallerId, setSelectedCallerId] = useState<string>('');
+
+  useEffect(() => {
+    fetchTestCallerIds()
+      .then(({ callerIds: ids, defaultCallerId }) => {
+        setCallerIds(ids);
+        if (ids.length > 0) {
+          setSelectedCallerId((prev) => (prev && ids.includes(prev) ? prev : (defaultCallerId || ids[0])));
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (isRealEstate) {
@@ -173,6 +186,7 @@ export const TestCallView: React.FC<TestCallViewProps> = ({ onSelectCall }) => {
         property_location: propertyLocation.trim() || undefined,
         address: propertyLocation.trim() || undefined,
         category: isRealEstate && propertyCategory !== 'Not Specified' ? propertyCategory : undefined,
+        caller_id: selectedCallerId || undefined,
       });
 
       setFeedback({
@@ -737,6 +751,41 @@ export const TestCallView: React.FC<TestCallViewProps> = ({ onSelectCall }) => {
                   </div>
                 </div>
               </div>
+
+              {/* Call From (Caller ID / SIP Number) */}
+              {callerIds.length > 0 && (
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.82rem', color: '#94A3B8', fontWeight: 600, marginBottom: 8 }}>
+                    Call From (Caller ID)
+                  </label>
+                  <div style={{ position: 'relative' }}>
+                    <select
+                      value={selectedCallerId || callerIds[0]}
+                      onChange={(e) => setSelectedCallerId(e.target.value)}
+                      style={{
+                        width: '100%',
+                        background: '#070A12',
+                        border: '1px solid rgba(255, 255, 255, 0.08)',
+                        borderRadius: 8,
+                        color: '#FFFFFF',
+                        fontFamily: 'monospace',
+                        fontSize: '0.88rem',
+                        padding: '11px 32px 11px 12px',
+                        outline: 'none',
+                        appearance: 'none',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {callerIds.map((cid) => (
+                        <option key={cid} value={cid} style={{ background: '#0B0F19', color: '#FFFFFF' }}>
+                          {cid}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown size={14} color="#64748B" style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
+                  </div>
+                </div>
+              )}
 
               {/* Trigger Call Action Button */}
               <button
