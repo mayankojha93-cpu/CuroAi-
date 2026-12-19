@@ -142,7 +142,7 @@ export class CallService {
   /**
    * Initiates an outbound phone call to the customer.
    */
-  async initiateCall(customerId: string): Promise<CallRecord> {
+  async initiateCall(customerId: string, overrideCallerId?: string): Promise<CallRecord> {
     const custRes = await query(
       `SELECT id, name, phone, address, language, account_no, subs_del_no,
               service_end_date, r_date, total_attempts, max_attempts, is_closed, current_disposition
@@ -226,7 +226,7 @@ export class CallService {
       client.release();
     }
 
-    this.executeOutboundCallWorkflow(callId, customer, roomName, currentAttempt).catch((err) => {
+    this.executeOutboundCallWorkflow(callId, customer, roomName, currentAttempt, overrideCallerId).catch((err) => {
       logger.error({ err, callId }, 'Unhandled error in outbound call workflow');
     });
 
@@ -250,6 +250,7 @@ export class CallService {
     service_end_date?: string;
     r_date?: string;
     language?: string;
+    caller_id?: string;
   }) {
     const custName = data.customer_name || data.name || 'Test Subscriber';
     const normalizedPhone = normalizePhone(data.phone, data.subs_del_no);
@@ -298,7 +299,7 @@ export class CallService {
       [customer.id]
     );
 
-    const call = await this.initiateCall(customer.id);
+    const call = await this.initiateCall(customer.id, data.caller_id);
 
     const scriptName = data.script || 'Trump Towers India — Real Estate';
     const voicePipeline = data.voice_pipeline || 'HABot Pipeline';
@@ -438,11 +439,12 @@ export class CallService {
     callId: string,
     customer: any,
     roomName: string,
-    _attemptNumber: number
+    _attemptNumber: number,
+    overrideCallerId?: string
   ) {
     try {
       const dialablePhone = normalizePhone(customer.phone, customer.subs_del_no);
-      let callerId = env.SIP_CALLER_ID || env.EXOTEL_CALLER_ID || undefined;
+      let callerId = (overrideCallerId || '').trim() || env.SIP_CALLER_ID || env.EXOTEL_CALLER_ID || undefined;
       if (callerId && callerId.startsWith('+91') && callerId.length === 13) {
         callerId = `0${callerId.slice(3)}`;
       }

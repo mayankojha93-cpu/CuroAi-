@@ -50,6 +50,7 @@ const envSchema = z.object({
   EXOTEL_API_TOKEN: z.string().optional().default(''),
   EXOTEL_SUBDOMAIN: z.string().optional().default(''),
   EXOTEL_CALLER_ID: z.string().optional().default(''),
+  EXOTEL_CALLER_IDS: z.string().optional().default(''),
   EXOTEL_SIP_DOMAIN: z.string().optional().default(''),
   EXOTEL_SIP_USERNAME: z.string().optional().default(''),
   EXOTEL_SIP_PASSWORD: z.string().optional().default(''),
@@ -103,6 +104,17 @@ if (!parsed.success) {
 }
 
 const rawEnv = parsed.data;
+const defaultCallerId = rawEnv.SIP_CALLER_ID || rawEnv.EXOTEL_CALLER_ID || '';
+const parsedCallerIds = Array.from(
+  new Set(
+    [
+      defaultCallerId,
+      ...rawEnv.EXOTEL_CALLER_IDS.split(/[\s,;]+/),
+    ]
+      .map((s) => s.trim())
+      .filter(Boolean)
+  )
+);
 
 export const env = {
   ...rawEnv,
@@ -111,7 +123,8 @@ export const env = {
   SIP_INBOUND_TRUNK_ID: rawEnv.SIP_INBOUND_TRUNK_ID || rawEnv.EXOTEL_INBOUND_TRUNK_ID || '',
   SIP_DISPATCH_RULE_ID: rawEnv.SIP_DISPATCH_RULE_ID || '',
   SIP_DOMAIN: rawEnv.SIP_DOMAIN || rawEnv.EXOTEL_SIP_DOMAIN || '',
-  SIP_CALLER_ID: rawEnv.SIP_CALLER_ID || rawEnv.EXOTEL_CALLER_ID || '',
+  SIP_CALLER_ID: defaultCallerId,
+  EXOTEL_CALLER_IDS_LIST: parsedCallerIds,
   SIP_USERNAME: rawEnv.SIP_USERNAME || rawEnv.EXOTEL_SIP_USERNAME || '',
   SIP_PASSWORD: rawEnv.SIP_PASSWORD || rawEnv.EXOTEL_SIP_PASSWORD || '',
 };

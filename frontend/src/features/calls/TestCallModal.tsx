@@ -13,7 +13,7 @@ import {
   Radio,
   ArrowRight
 } from 'lucide-react';
-import { initiateTestCall, type TestCallInput } from '../../services';
+import { initiateTestCall, fetchTestCallerIds, type TestCallInput } from '../../services';
 import { useAuth } from '../../context/AuthContext';
 
 interface TestCallModalProps {
@@ -143,16 +143,24 @@ export const TestCallModal: React.FC<TestCallModalProps> = ({ isOpen, onClose, o
   const [isDialing, setIsDialing] = useState(false);
   const [dialResult, setDialResult] = useState<any | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [callerIds, setCallerIds] = useState<string[]>([]);
 
   useEffect(() => {
     if (isOpen) {
-      if (isRealEstate) {
-        setSelectedPresetId(REAL_ESTATE_PRESETS[0].id);
-        setFormData(REAL_ESTATE_PRESETS[0].data);
-      } else {
-        setSelectedPresetId(DEVELOPER_PRESETS[0].id);
-        setFormData(DEVELOPER_PRESETS[0].data);
-      }
+      const baseData = isRealEstate ? REAL_ESTATE_PRESETS[0].data : DEVELOPER_PRESETS[0].data;
+      setSelectedPresetId(isRealEstate ? REAL_ESTATE_PRESETS[0].id : 'delhi-routine');
+      setFormData(baseData);
+      fetchTestCallerIds()
+        .then(({ callerIds: ids, defaultCallerId }) => {
+          setCallerIds(ids);
+          if (ids.length > 0) {
+            setFormData((prev) => ({
+              ...prev,
+              caller_id: prev.caller_id && ids.includes(prev.caller_id) ? prev.caller_id : (defaultCallerId || ids[0]),
+            }));
+          }
+        })
+        .catch(() => {});
     }
   }, [isOpen, isRealEstate]);
 
@@ -162,9 +170,11 @@ export const TestCallModal: React.FC<TestCallModalProps> = ({ isOpen, onClose, o
     setSelectedPresetId(preset.id);
     // Keep user's custom phone number if they already typed one
     const currentPhone = formData.phone;
+    const currentCallerId = formData.caller_id;
     setFormData({
       ...preset.data,
       phone: currentPhone || preset.data.phone,
+      caller_id: currentCallerId,
     });
     setError(null);
     setDialResult(null);
@@ -386,6 +396,47 @@ export const TestCallModal: React.FC<TestCallModalProps> = ({ isOpen, onClose, o
                   </span>
                 </div>
               </div>
+
+              {/* CALL FROM (CALLER ID / SIP NUMBER) DROPDOWN - TEST AI CALL ONLY */}
+              {callerIds.length > 0 && (
+                <div style={{ marginBottom: 16 }}>
+                  <label style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    fontSize: '0.82rem',
+                    fontWeight: 600,
+                    color: 'var(--text-secondary)',
+                    marginBottom: 6,
+                  }}>
+                    <PhoneCall size={14} color="var(--accent-cyan)" />
+                    Call From (Caller ID / SIP Number):
+                  </label>
+                  <select
+                    value={formData.caller_id || callerIds[0]}
+                    onChange={(e) => handleChange('caller_id', e.target.value)}
+                    style={{
+                      width: '100%',
+                      padding: '10px 14px',
+                      borderRadius: 'var(--radius-sm)',
+                      background: 'rgba(10, 14, 23, 0.9)',
+                      border: '1px solid var(--border-light)',
+                      color: '#fff',
+                      fontFamily: 'monospace',
+                      fontSize: '0.88rem',
+                      fontWeight: 600,
+                      outline: 'none',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {callerIds.map((cid) => (
+                      <option key={cid} value={cid} style={{ background: '#0a0e17', color: '#fff' }}>
+                        {cid}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               {/* 2-Column Fields Grid */}
               <div style={{

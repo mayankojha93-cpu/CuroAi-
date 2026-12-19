@@ -4,6 +4,7 @@ import path from 'path';
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import { query } from '../db/index.js';
+import { s3Service } from '../services/s3Service.js';
 import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
 import { authService, UserPayload } from '../services/authService.js';
@@ -12,7 +13,6 @@ import { realEstateCallService } from '../services/realEstateCallService.js';
 import { validateRequest } from '../middleware/validate.js';
 import { parseCsvToLeads } from '../utils/csvParser.js';
 import { processCallRecording, getRecordingsDir } from '../services/recordingDownloader.js';
-import { s3Service } from '../services/s3Service.js';
 import { fetchExotelCallDetails } from '../services/exotelService.js';
 
 export const callsRouter = Router();
@@ -182,8 +182,17 @@ const testCallSchema = {
     r_date: z.string().optional().default('2026-08-29'),
     language: z.string().optional(),
     category: z.string().optional(),
+    caller_id: z.string().optional(),
   }),
 };
+
+// GET /api/calls/caller-ids - Configured Exotel/SIP caller IDs for Test AI Call dropdown
+callsRouter.get('/api/calls/caller-ids', (_req: Request, res: Response) => {
+  return res.json({
+    callerIds: env.EXOTEL_CALLER_IDS_LIST,
+    defaultCallerId: env.SIP_CALLER_ID || env.EXOTEL_CALLER_IDS_LIST[0] || '',
+  });
+});
 
 // POST /api/calls/test - Place developer test call with sample presets
 callsRouter.post(
@@ -224,6 +233,11 @@ callsRouter.post(
         const rawName = (req.body.customer_name || req.body.name || '').trim();
         const ownerName = (rawName && !['test subscriber', 'property owner', 'customer', 'none', 'null', 'undefined'].includes(rawName.toLowerCase())) ? rawName : undefined;
 
+        const requestedCallerId = req.body.caller_id ? String(req.body.caller_id).trim() : undefined;
+        if (requestedCallerId && env.EXOTEL_CALLER_IDS_LIST.length > 0 && !env.EXOTEL_CALLER_IDS_LIST.includes(requestedCallerId)) {
+          return res.status(400).json({ error: `Invalid caller_id: ${requestedCallerId}` });
+        }
+
         const { call, lead } = await realEstateCallService.initiateTestCall({
           phone: req.body.phone,
           owner_name: ownerName,
@@ -232,6 +246,7 @@ callsRouter.post(
           property_location: propertyLocation,
           address: propertyLocation,
           category: req.body.category ? String(req.body.category).trim() : undefined,
+          caller_id: requestedCallerId,
           notes: `Test Call: ${req.body.script || 'My Estate Finder'}${propertyLocation ? ` | Location: ${propertyLocation}` : ''}`,
         });
 
@@ -262,7 +277,11 @@ callsRouter.post(
         });
       }
 
-      const { call, customer } = await callService.initiateTestCall(req.body);
+      const requestedCallerId = req.body.caller_id ? String(req.body.caller_id).trim() : undefined;
+      if (requestedCallerId && env.EXOTEL_CALLER_IDS_LIST.length > 0 && !env.EXOTEL_CALLER_IDS_LIST.includes(requestedCallerId)) {
+        return res.status(400).json({ error: `Invalid caller_id: ${requestedCallerId}` });
+      }
+      const { call, customer } = await callService.initiateTestCall({ ...req.body, caller_id: requestedCallerId });
       return res.status(201).json({
         success: true,
         message: `Test call placed successfully to ${customer.phone}`,
