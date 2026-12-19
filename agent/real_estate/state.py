@@ -76,6 +76,7 @@ class RealEstateState:
         self.answered_at: Optional[float] = None
         self.start_time: float = time.time()
         self.last_activity_time: float = time.time()
+        self.user_speaking_since: float = 0.0
         self.hold_until: float = 0.0
         self.consecutive_silence: int = 0
         self.greeting_acknowledged: bool = False
@@ -620,12 +621,13 @@ class SilenceGuard:
 
     def tick(self, now: float, *, bot_speaking: bool, hold_until: float, caller_activity_at: float,
              agent_speech_end_at: float, answered_at: float, user_speaking: bool = False,
-             llm_busy_since: float = 0.0):
+             llm_busy_since: float = 0.0, user_speaking_since: float = 0.0):
         """Returns None (do nothing), "prompt" (say the next 'are you there?' line) or "hangup"."""
         if bot_speaking:
             return None
         # a stale flag (missed STOP frame) must not silence the watchdog for the whole call
-        if user_speaking and now - caller_activity_at < 30.0:
+        speaking_ref = user_speaking_since or caller_activity_at
+        if user_speaking and now - speaking_ref < 30.0:
             return None
         if now < hold_until:
             return None

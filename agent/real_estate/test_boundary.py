@@ -881,3 +881,44 @@ def test_tts_cache_key_normalizes_minor_punctuation():
     k1 = C._cache_key(model="bulbul:v3", voice="kavitha", language="en-IN", sample_rate=8000, pace=1.0, text="Got it...  semi-furnished .")
     k2 = C._cache_key(model="bulbul:v3", voice="kavitha", language="en-IN", sample_rate=8000, pace=1.0, text="Got it. semi-furnished.")
     assert k1 == k2
+
+
+def test_vad_echo_does_not_reset_silence_guard_loop():
+    """VAD start/stop on acoustic echo must NOT reset SilenceGuard.prompts (prevents 18x 'are you still there?')."""
+    import asyncio
+    from pipecat.frames.frames import UserStartedSpeakingFrame, UserStoppedSpeakingFrame
+    from agent.real_estate import pipecat_adapter as PA, state as S
+
+    async def _run():
+        st = S.RealEstateState(owner_name="Sudarshan")
+        st.answered_at = 100.0
+        st.last_activity_time = 100.0
+        st.last_bot_utterance = "Hello, are you still there?"
+
+        gate = PA.TurnGate(st, handler=None, context=None, log_dialogue=lambda *_: None)
+        async def _fake_push(f, d=None):
+            return None
+        gate.push_frame = _fake_push
+
+        silence = S.SilenceGuard(prompt_seconds=7.0, max_prompts=2, hangup_seconds=7.0)
+        assert silence.tick(108.0, bot_speaking=False, hold_until=0.0,
+                            caller_activity_at=st.last_activity_time, agent_speech_end_at=101.0,
+                            answered_at=100.0) == "prompt"
+
+        # Simulate echo triggering VAD start/stop + dropped self-echo transcript
+        await gate.process_frame(UserStartedSpeakingFrame(), PA.FrameDirection.DOWNSTREAM)
+        await gate.process_frame(UserStoppedSpeakingFrame(), PA.FrameDirection.DOWNSTREAM)
+        await gate._dispatch_user_turn(object(), None, "Hello, are you still there?", 1)
+
+        # Must advance to 2nd prompt and then hangup (NOT reset to 1st prompt again)
+        assert silence.tick(116.0, bot_speaking=False, hold_until=0.0,
+                            caller_activity_at=st.last_activity_time, agent_speech_end_at=109.0,
+                            answered_at=100.0, user_speaking=st.user_speaking,
+                            user_speaking_since=st.user_speaking_since) == "prompt"
+        assert silence.prompts == 2
+        assert silence.tick(124.0, bot_speaking=False, hold_until=0.0,
+                            caller_activity_at=st.last_activity_time, agent_speech_end_at=117.0,
+                            answered_at=100.0, user_speaking=st.user_speaking,
+                            user_speaking_since=st.user_speaking_since) == "hangup"
+
+    asyncio.run(_run())
