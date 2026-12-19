@@ -130,6 +130,15 @@ export interface TestCallInput {
   subs_del_no?: string;
   service_end_date?: string;
   r_date?: string;
+  caller_id?: string;
+}
+
+export async function fetchTestCallerIds(): Promise<{ callerIds: string[]; defaultCallerId: string }> {
+  const res = await authFetch(`${API_BASE}/api/calls/caller-ids`);
+  if (!res.ok) {
+    return { callerIds: [], defaultCallerId: '' };
+  }
+  return res.json();
 }
 
 /**

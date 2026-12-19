@@ -98,6 +98,7 @@ export class RealEstateCallService {
     address?: string;
     notes?: string;
     category?: string | null;
+    caller_id?: string;
   }) {
     const normalizedPhone = normalizePhone(data.phone);
     if (!normalizedPhone || normalizedPhone.replace(/\D/g, '').length < 10) {
@@ -204,7 +205,7 @@ export class RealEstateCallService {
     );
     const call = insertCall.rows[0];
 
-    this.executeOutboundWorkflow(callId, lead || { id: null, owner_name: ownerName, phone: normalizedPhone }, roomName, propertyLocation)
+    this.executeOutboundWorkflow(callId, lead || { id: null, owner_name: ownerName, phone: normalizedPhone }, roomName, propertyLocation, data.caller_id)
       .catch((err) => {
         logger.error({ err, callId }, 'Unhandled error in real estate outbound call workflow');
       });
@@ -311,7 +312,7 @@ export class RealEstateCallService {
   /**
    * Dispatches agent worker and dials SIP participant
    */
-  private async executeOutboundWorkflow(callId: string, lead: any, roomName: string, propertyLocation?: string | null) {
+  private async executeOutboundWorkflow(callId: string, lead: any, roomName: string, propertyLocation?: string | null, overrideCallerId?: string) {
     try {
       const rawLeadName = (lead.owner_name || '').trim();
       const safeLeadName = (rawLeadName && !['property owner', 'test subscriber', 'customer', 'none', 'null'].includes(rawLeadName.toLowerCase()))
@@ -322,7 +323,7 @@ export class RealEstateCallService {
       const effectiveCategory = (lead?.category || 'residential').toLowerCase();
 
       const dialablePhone = normalizePhone(lead.phone);
-      let callerId = env.SIP_CALLER_ID || env.EXOTEL_CALLER_ID || undefined;
+      let callerId = (overrideCallerId || '').trim() || env.SIP_CALLER_ID || env.EXOTEL_CALLER_ID || undefined;
       if (callerId && callerId.startsWith('+91') && callerId.length === 13) {
         callerId = `0${callerId.slice(3)}`;
       }
