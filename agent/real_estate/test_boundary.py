@@ -922,3 +922,23 @@ def test_vad_echo_does_not_reset_silence_guard_loop():
                             user_speaking_since=st.user_speaking_since) == "hangup"
 
     asyncio.run(_run())
+
+
+def test_clarifying_selling_or_buying_does_not_confirm_interest():
+    """'Regarding what? Property what? Selling or buying?' must NOT trigger customer_interested."""
+    import asyncio
+    from . import state as S, tools as T
+
+    assert T.classify_intent("Haanji boliye, regarding what? Property what? Selling or buying?") is None
+
+    async def _run():
+        st = S.RealEstateState(owner_name="Vipin", category="residential")
+        st.intro_completed = True
+        st.last_user_text = "Haanji boliye, regarding what? Property what? Selling or buying?"
+        st.add_transcript("customer", st.last_user_text)
+        tools = T.RealEstateTools(st, None, None)
+        res = await tools.customer_interested(intent="sale")
+        assert res.startswith("REJECTED:"), res
+        assert st.is_interested is not True
+
+    asyncio.run(_run())
