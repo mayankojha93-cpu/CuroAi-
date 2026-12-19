@@ -669,7 +669,7 @@ class TurnGate(FrameProcessor):
             logger.info("🎙️ VAD: User started speaking")
             self._cancel_pending_turn()
             self.state.user_speaking = True
-            self.state.last_activity_time = time.time()
+            self.state.user_speaking_since = time.time()
         elif isinstance(frame, InterruptionFrame):
             logger.info("⚡ InterruptionFrame received")
             self._cancel_pending_turn()
@@ -705,7 +705,7 @@ class TurnGate(FrameProcessor):
         elif isinstance(frame, UserStoppedSpeakingFrame):
             logger.info("🔇 VAD: User stopped speaking")
             self.state.user_speaking = False
-            self.state.last_activity_time = time.time()
+            self.state.user_speaking_since = 0.0
 
         if (
             isinstance(frame, LLMContextFrame)

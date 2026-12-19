@@ -107,6 +107,7 @@ _LEASE_STT = re.compile(
 _RHETORICAL_OR_NEG_INTENT_RE = re.compile(
     r"\b(kyun|kyon|why|nahi|nahin|mat|kahan|kaise|nhi)\b.*(bech|sell|sale|rent|kiray|lease)"
     r"|(bech|sell|sale|rent|kiray|lease).*\b(kyun|kyon|why|nahi|nahin|mat|nhi)\b"
+    r"|\b(selling\s+or\s+buying|buying\s+or\s+selling|sell\s+or\s+buy|buy\s+or\s+sell|regarding\s+what|about\s+what|kis\s+baare\s+mein)\b"
     r"|already\s+(?:sold|rented|rent\s*(?:par|pe)|kiray[ae])"
     r"|(?:rent|kiray[ae])\s*(?:par|pe)\s*(?:diya|de\s*di|chuka|chuki)",
     re.I,
@@ -817,6 +818,17 @@ class RealEstateTools:
                 "REJECTED: The caller refused or stated the property is already sold/rented/leased out. "
                 "Do NOT treat this as interest and do NOT ask property details or callback questions. "
                 "Call `mark_not_interested(caller_words=...)` immediately."
+            )
+        if heard and re.search(
+            r"\b(regarding\s+what|about\s+what|for\s+what|selling\s+or\s+buying|buying\s+or\s+selling|sell\s+or\s+buy|buy\s+or\s+sell|kis\s+baare\s+mein)\b",
+            heard,
+            re.I,
+        ):
+            logger.warning(f"🛑 customer_interested rejected on clarifying question: '{heard}'")
+            return (
+                "REJECTED: The caller is asking what the call is about, NOT confirming sell/rent interest. "
+                "Do NOT call `customer_interested()`. Clarify briefly and ask: "
+                "'We have buyers and tenants looking in your area at My Estate Finder. Would you consider selling or renting your flat for a good offer?'"
             )
         if heard and re.search(
             r"\b(abhi\s+(?:nahi|nhi)|kuch\s+(?:bhi\s+)?nahi|not\s+right\s+now|no\s+plans?|nothing\s+(?:right\s+now|at\s+the\s+moment))\b",

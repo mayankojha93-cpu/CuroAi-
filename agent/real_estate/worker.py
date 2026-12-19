@@ -831,6 +831,7 @@ async def _run_real_estate_pipeline(
                         answered_at=state.answered_at or 0.0,
                         user_speaking=getattr(state, "user_speaking", False),
                         llm_busy_since=getattr(state, "llm_busy_since", 0.0),
+                        user_speaking_since=getattr(state, "user_speaking_since", 0.0),
                     )
                     if action is None:
                         continue
