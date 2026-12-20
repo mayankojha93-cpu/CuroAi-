@@ -280,16 +280,16 @@ def get_closing_text(state: RealEstateState) -> str:
         closing_en = "I apologize for disturbing you. Your number has been removed from our calling list... Thank you for your time."
         closing_hi = "Disturbance ke liye maafi chahti hoon. Aapka number hamari list se remove kar diya gaya hai... Thank you for your time."
     elif "whatsapp" in disp:
-        closing_en = f"Perfect, I've noted that down. Our property advisor for {loc} will connect with you shortly, and we'll share the details on WhatsApp. Thanks for your time!"
-        closing_hi = f"Perfect, maine note kar liya hai. Humare {loc_hi} ke property advisor jald hi aapse connect karenge aur WhatsApp par details share kar denge. Time dene ke liye thank you, {name}!"
+        closing_en = "Perfect, I've noted that down. Our property advisor will connect with you shortly, and we'll share the details on WhatsApp. Thanks for your time!"
+        closing_hi = f"Perfect, maine note kar liya hai. Humare property advisor jald hi aapse connect karenge aur WhatsApp par details share kar denge. Time dene ke liye thank you, {name}!"
     elif "advisor" in disp:
         reason = (state.advisor_handoff_reason or "").lower()
         if any(w in reason for w in ("unclear", "repeat", "understand", "failed", "hearing", "trouble")):
             closing_en = "I'm having a bit of trouble hearing you clearly. Let me arrange for our senior property advisor to connect with you directly. Thank you for your time."
             closing_hi = "Aapki aawaz theek se clear nahi aa rahi hai. Main apne senior property advisor se aapka callback schedule karwa deti hoon jo aapse connect karenge. Thank you for your time."
         else:
-            closing_en = f"Perfect, I've noted that down. Our property advisor for {loc} will connect with you shortly. Thanks for your time!"
-            closing_hi = f"Perfect, maine note kar liya hai. Humare {loc_hi} ke property advisor jald hi aapse connect karenge. Time dene ke liye thank you, {name}!"
+            closing_en = "Perfect, I've noted that down. Our property advisor will connect with you shortly. Thanks for your time!"
+            closing_hi = f"Perfect, maine note kar liya hai. Humare property advisor jald hi aapse connect karenge. Time dene ke liye thank you, {name}!"
     elif "not interested" in disp:
         closing_en = "Understood no problem at all! Thank you for your time."
         closing_hi = "Samajh gayi koi baat nahi! Thank you for your time."
@@ -300,8 +300,8 @@ def get_closing_text(state: RealEstateState) -> str:
         closing_en = "Sure we will call you back at your requested time... Thank you for your time."
         closing_hi = "Sure hum aapke bataye huye time par zaroor call karenge... Thank you for your time."
     else:
-        closing_en = f"Perfect, I've noted that down. Our property advisor for {loc} will connect with you shortly. Thanks for your time!"
-        closing_hi = f"Perfect, maine note kar liya hai. Humare {loc_hi} ke property advisor jald hi aapse connect karenge. Time dene ke liye thank you, {name}!"
+        closing_en = "Perfect, I've noted that down. Our property advisor will connect with you shortly. Thanks for your time!"
+        closing_hi = f"Perfect, maine note kar liya hai. Humare property advisor jald hi aapse connect karenge. Time dene ke liye thank you, {name}!"
 
     selected_closing = closing_en if state.reply_lang == "en" else closing_hi
     return selected_closing

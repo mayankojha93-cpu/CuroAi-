@@ -42,6 +42,7 @@ export const CampaignOverview: React.FC<CampaignOverviewProps> = ({
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'RUNNING' | 'PAUSED' | 'COMPLETED' | 'STOPPED'>('ALL');
   const [isUpdatingId, setIsUpdatingId] = useState<string | null>(null);
   const [campaignToDelete, setCampaignToDelete] = useState<CampaignItem | null>(null);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [isDeleting, setIsDeleting] = useState(false);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
@@ -472,6 +473,7 @@ export const CampaignOverview: React.FC<CampaignOverviewProps> = ({
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
+                        setDeleteConfirmText('');
                         setCampaignToDelete(camp);
                       }}
                       title="Delete Campaign"
@@ -851,16 +853,44 @@ export const CampaignOverview: React.FC<CampaignOverviewProps> = ({
               </div>
             </div>
 
-            <p style={{ fontSize: '0.88rem', color: '#CBD5E1', lineHeight: 1.6, marginBottom: 24 }}>
+            <p style={{ fontSize: '0.88rem', color: '#CBD5E1', lineHeight: 1.6, marginBottom: 14 }}>
               Are you sure you want to delete <strong style={{ color: '#FFFFFF' }}>{campaignToDelete.name}</strong>?
               All call logs, metrics, and associated campaign data will be permanently removed.
             </p>
+
+            <div style={{ marginBottom: 20 }}>
+              <label style={{ display: 'block', fontSize: '0.78rem', color: '#94A3B8', marginBottom: 6 }}>
+                Type <strong style={{ color: '#FFFFFF', fontFamily: 'monospace' }}>{campaignToDelete.name}</strong> to confirm:
+              </label>
+              <input
+                type="text"
+                value={deleteConfirmText}
+                onChange={(e) => setDeleteConfirmText(e.target.value)}
+                placeholder={campaignToDelete.name}
+                autoFocus
+                style={{
+                  width: '100%',
+                  padding: '9px 12px',
+                  borderRadius: 8,
+                  background: '#070A12',
+                  border: '1px solid rgba(255, 255, 255, 0.14)',
+                  color: '#FFFFFF',
+                  fontFamily: 'monospace',
+                  fontSize: '0.84rem',
+                  outline: 'none',
+                  boxSizing: 'border-box',
+                }}
+              />
+            </div>
 
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 12 }}>
               <button
                 type="button"
                 disabled={isDeleting}
-                onClick={() => setCampaignToDelete(null)}
+                onClick={() => {
+                  setDeleteConfirmText('');
+                  setCampaignToDelete(null);
+                }}
                 style={{
                   padding: '9px 18px',
                   borderRadius: 8,
@@ -879,7 +909,7 @@ export const CampaignOverview: React.FC<CampaignOverviewProps> = ({
               </button>
               <button
                 type="button"
-                disabled={isDeleting}
+                disabled={isDeleting || deleteConfirmText.trim() !== campaignToDelete.name}
                 onClick={handleConfirmDelete}
                 style={{
                   display: 'flex',
@@ -892,13 +922,13 @@ export const CampaignOverview: React.FC<CampaignOverviewProps> = ({
                   color: '#FFFFFF',
                   fontSize: '0.85rem',
                   fontWeight: 600,
-                  cursor: isDeleting ? 'not-allowed' : 'pointer',
+                  cursor: isDeleting || deleteConfirmText.trim() !== campaignToDelete.name ? 'not-allowed' : 'pointer',
                   boxShadow: '0 4px 14px rgba(239, 68, 68, 0.35)',
                   transition: 'all 0.15s ease',
-                  opacity: isDeleting ? 0.7 : 1,
+                  opacity: isDeleting || deleteConfirmText.trim() !== campaignToDelete.name ? 0.45 : 1,
                 }}
                 onMouseEnter={(e) => {
-                  if (!isDeleting) e.currentTarget.style.background = '#DC2626';
+                  if (!isDeleting && deleteConfirmText.trim() === campaignToDelete.name) e.currentTarget.style.background = '#DC2626';
                 }}
                 onMouseLeave={(e) => {
                   if (!isDeleting) e.currentTarget.style.background = '#EF4444';
