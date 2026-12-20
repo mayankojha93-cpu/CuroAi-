@@ -467,6 +467,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
 }) => {
   const [currentCampaign, setCurrentCampaign] = useState<CampaignItem>(campaign);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [isDeletingCampaign, setIsDeletingCampaign] = useState(false);
 
   const handleDeleteCampaign = async () => {
@@ -1615,7 +1616,10 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
           {/* Delete Campaign Button */}
           <button
             type="button"
-            onClick={() => setIsDeleteModalOpen(true)}
+            onClick={() => {
+              setDeleteConfirmText('');
+              setIsDeleteModalOpen(true);
+            }}
             title="Delete this campaign"
             style={{
               display: 'flex',
@@ -3177,16 +3181,44 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
               </div>
             </div>
 
-            <p style={{ fontSize: '0.88rem', color: '#CBD5E1', lineHeight: 1.6, marginBottom: 24 }}>
+            <p style={{ fontSize: '0.88rem', color: '#CBD5E1', lineHeight: 1.6, marginBottom: 14 }}>
               Are you sure you want to delete <strong style={{ color: '#FFFFFF' }}>{currentCampaign.name}</strong>?
               All call records, metrics, and associated campaign data will be permanently removed.
             </p>
+
+            <div style={{ marginBottom: 20 }}>
+              <label style={{ display: 'block', fontSize: '0.78rem', color: '#94A3B8', marginBottom: 6 }}>
+                Type <strong style={{ color: '#FFFFFF', fontFamily: 'monospace' }}>{currentCampaign.name}</strong> to confirm:
+              </label>
+              <input
+                type="text"
+                value={deleteConfirmText}
+                onChange={(e) => setDeleteConfirmText(e.target.value)}
+                placeholder={currentCampaign.name}
+                autoFocus
+                style={{
+                  width: '100%',
+                  padding: '9px 12px',
+                  borderRadius: 8,
+                  background: '#070A12',
+                  border: '1px solid rgba(255, 255, 255, 0.14)',
+                  color: '#FFFFFF',
+                  fontFamily: 'monospace',
+                  fontSize: '0.84rem',
+                  outline: 'none',
+                  boxSizing: 'border-box',
+                }}
+              />
+            </div>
 
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 12 }}>
               <button
                 type="button"
                 disabled={isDeletingCampaign}
-                onClick={() => setIsDeleteModalOpen(false)}
+                onClick={() => {
+                  setDeleteConfirmText('');
+                  setIsDeleteModalOpen(false);
+                }}
                 style={{
                   padding: '9px 18px',
                   borderRadius: 8,
@@ -3205,7 +3237,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
               </button>
               <button
                 type="button"
-                disabled={isDeletingCampaign}
+                disabled={isDeletingCampaign || deleteConfirmText.trim() !== currentCampaign.name}
                 onClick={handleDeleteCampaign}
                 style={{
                   display: 'flex',
@@ -3218,13 +3250,13 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
                   color: '#FFFFFF',
                   fontSize: '0.85rem',
                   fontWeight: 600,
-                  cursor: isDeletingCampaign ? 'not-allowed' : 'pointer',
+                  cursor: isDeletingCampaign || deleteConfirmText.trim() !== currentCampaign.name ? 'not-allowed' : 'pointer',
                   boxShadow: '0 4px 14px rgba(239, 68, 68, 0.35)',
                   transition: 'all 0.15s ease',
-                  opacity: isDeletingCampaign ? 0.7 : 1,
+                  opacity: isDeletingCampaign || deleteConfirmText.trim() !== currentCampaign.name ? 0.45 : 1,
                 }}
                 onMouseEnter={(e) => {
-                  if (!isDeletingCampaign) e.currentTarget.style.background = '#DC2626';
+                  if (!isDeletingCampaign && deleteConfirmText.trim() === currentCampaign.name) e.currentTarget.style.background = '#DC2626';
                 }}
                 onMouseLeave={(e) => {
                   if (!isDeletingCampaign) e.currentTarget.style.background = '#EF4444';
