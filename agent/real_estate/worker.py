@@ -423,44 +423,14 @@ def _build_tts(session: aiohttp.ClientSession, lang: str, tts_provider: str = "s
 
 # ── Pipecat Real Estate Pipeline ─────────────────────────────────────────────
 def _build_soniox_context(state: RealEstateState) -> SonioxContextObject:
-    """Provide Indian real-estate domain terms to Soniox to avoid mis-transcriptions like 'Tribute credit'."""
-    terms = [
-        "semi-furnished",
-        "fully furnished",
-        "unfurnished",
-        "bare shell",
-        "warm shell",
-        "BHK",
-        "2 BHK",
-        "3 BHK",
-        "3.5 BHK",
-        "4 BHK",
-        "penthouse",
-        "duplex",
-        "super area",
-        "square feet",
-        "gaj",
-        "ground floor",
-        "first floor",
-        "top floor",
-        "lakh",
-        "lakhs",
-        "crore",
-        "crores",
-        "market rate",
-        "leased",
-        "rented",
-        "vacant",
-        "My Estate Finder",
-        "Kavitha",
-    ]
-    if state.initial_property_location:
-        terms.append(state.initial_property_location)
-    if state.owner_name:
-        terms.append(state.owner_name)
+    """Keep Soniox context minimal (only terms STT actually mishears) to avoid input-text-token billing bloat."""
     return SonioxContextObject(
-        text="Indian real estate property qualification phone call in English and Hindi.",
-        terms=terms,
+        terms=[
+            "semi-furnished",
+            "fully furnished",
+            "unfurnished",
+            "BHK",
+        ]
     )
 
 
