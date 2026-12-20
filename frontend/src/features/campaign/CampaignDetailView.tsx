@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { 
   ChevronLeft, 
   Download, 
@@ -469,6 +470,15 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [isDeletingCampaign, setIsDeletingCampaign] = useState(false);
+
+  useEffect(() => {
+    if (!isDeleteModalOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isDeleteModalOpen]);
 
   const handleDeleteCampaign = async () => {
     setIsDeletingCampaign(true);
@@ -3124,7 +3134,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
       )}
 
       {/* Delete Campaign Confirmation Modal */}
-      {isDeleteModalOpen && (
+      {isDeleteModalOpen && createPortal(
         <div
           style={{
             position: 'fixed',
@@ -3139,7 +3149,10 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
             justifyContent: 'center',
             zIndex: 1000,
             padding: 16,
+            overflow: 'hidden',
+            overscrollBehavior: 'contain',
           }}
+          onWheel={(e) => e.preventDefault()}
           onClick={() => !isDeletingCampaign && setIsDeleteModalOpen(false)}
         >
           <div
@@ -3267,7 +3280,8 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

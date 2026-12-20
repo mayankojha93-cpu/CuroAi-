@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { 
   Plus, 
   Search, 
@@ -45,6 +46,15 @@ export const CampaignOverview: React.FC<CampaignOverviewProps> = ({
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [isDeleting, setIsDeleting] = useState(false);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+
+  useEffect(() => {
+    if (!campaignToDelete) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [campaignToDelete]);
 
   const showToast = useCallback((message: string, type: 'success' | 'error' = 'success') => {
     setToast({ message, type });
@@ -796,7 +806,7 @@ export const CampaignOverview: React.FC<CampaignOverviewProps> = ({
       </div>
 
       {/* Delete Confirmation Modal */}
-      {campaignToDelete && (
+      {campaignToDelete && createPortal(
         <div
           style={{
             position: 'fixed',
@@ -811,7 +821,10 @@ export const CampaignOverview: React.FC<CampaignOverviewProps> = ({
             justifyContent: 'center',
             zIndex: 1000,
             padding: 16,
+            overflow: 'hidden',
+            overscrollBehavior: 'contain',
           }}
+          onWheel={(e) => e.preventDefault()}
           onClick={() => !isDeleting && setCampaignToDelete(null)}
         >
           <div
@@ -939,7 +952,8 @@ export const CampaignOverview: React.FC<CampaignOverviewProps> = ({
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Toast Notification */}
