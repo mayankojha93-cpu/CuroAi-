@@ -969,3 +969,10 @@ def test_relocate_and_profanity_do_not_confirm_interest():
         assert st2.is_interested is False
 
     asyncio.run(_run())
+
+
+def test_fastpath_furnishing_catches_tribute_credit_stt_mishearing():
+    from . import fastpath as FP
+
+    assert FP._x_furnishing("tribute credit") == {"furnishing_status": "semi-furnished"}
+    assert FP._x_furnishing("traimi") == {"furnishing_status": "semi-furnished"}
