@@ -227,11 +227,11 @@ def _x_area(v: str) -> Optional[Dict[str, Any]]:
 # ── Furnishing ───────────────────────────────────────────────────────────────
 # Only the closed set of real spoken options. Garbled STT ("supar furnished", "simi") and bare "furnished"
 # (semi or full?) are NOT guessed here - the LLM resolves them from context.
-_SEMI = re.compile(r"semi[\s\-]*(?:furnish\w*|fitted)|s[ae]mi[\s\-]*furnish\w*|\bsemi\b|\bs[ae]mi\b|half[\s\-]*furnish\w*")
+_SEMI = re.compile(r"semi[\s\-]*(?:furnish\w*|fitted)|s[ae]mi[\s\-]*furnish\w*|\bsemi\b|\bs[ae]mi\b|half[\s\-]*furnish\w*|\btribute\s*credit\b|\btraimi\b|\btrimi\b")
 _UNF = re.compile(r"un[\s\-]*furnish\w*|bare[\s\-]*shell|\bbare\b|furnish\w*\s*(?:nahi|nhi|not)|not\s*furnish\w*")
 _FULL = re.compile(r"fully[\s\-]*furnish\w*|full[\s\-]*furnish\w*|ph+ul+[yi][\s\-]*furnish\w*|\bfully\b")
 _FURN_VOCAB = {"furnished", "furnish", "furnishing", "fully", "full", "semi", "un", "unfurnished", "bare",
-               "shell", "fitted", "half", "furnishd", "phully", "fuli"}
+               "shell", "fitted", "half", "furnishd", "phully", "fuli", "tribute", "credit", "traimi", "trimi"}
 
 
 def _x_furnishing(v: str) -> Optional[Dict[str, Any]]:

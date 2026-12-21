@@ -21,7 +21,7 @@ from pipecat.processors.audio.vad_processor import VADProcessor
 from pipecat.services.groq.llm import GroqLLMService
 from pipecat.services.openrouter.llm import OpenRouterLLMService
 from pipecat.services.sarvam.tts import SarvamHttpTTSService
-from pipecat.services.soniox.stt import SonioxContextObject, SonioxSTTService
+from pipecat.services.soniox.stt import SonioxSTTService
 from pipecat.processors.aggregators.llm_response_universal import LLMUserAggregatorParams
 from pipecat.transcriptions.language import Language
 from pipecat.transports.base_transport import BaseTransport
@@ -422,16 +422,6 @@ def _build_tts(session: aiohttp.ClientSession, lang: str, tts_provider: str = "s
 
 
 # ── Pipecat Real Estate Pipeline ─────────────────────────────────────────────
-def _build_soniox_context(state: RealEstateState) -> SonioxContextObject:
-    """Keep Soniox context minimal (only terms STT actually mishears) to avoid input-text-token billing bloat."""
-    return SonioxContextObject(
-        terms=[
-            "semi-furnished",
-            "fully furnished",
-            "unfurnished",
-            "BHK",
-        ]
-    )
 
 
 async def run_real_estate_pipeline(
@@ -587,7 +577,6 @@ async def _run_real_estate_pipeline(
                 model=SONIOX_MODEL,
                 language_hints=_stt_languages(),
                 enable_language_identification=True,
-                context=_build_soniox_context(state),
             ),
         )
         llm_services = _build_llm_services()
