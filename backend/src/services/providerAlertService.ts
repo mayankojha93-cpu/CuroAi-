@@ -15,6 +15,33 @@ export interface ProviderAlert {
   lastSeenAt: string;
 }
 
+const PROVIDER_LABELS: Record<ProviderName, string> = {
+  openrouter: 'OpenRouter',
+  sarvam: 'Sarvam',
+  soniox: 'Soniox',
+  exotel: 'Exotel',
+};
+
+function sanitizeAlertMessage(
+  provider: ProviderName,
+  severity: AlertSeverity,
+  code: string,
+  rawMessage: string
+): string {
+  const label = PROVIDER_LABELS[provider] || provider;
+  const combined = `${code} ${rawMessage}`.toLowerCase();
+  if (severity === 'warning' || combined.includes('low')) {
+    return `${label} credits are running low. Please top up credits.`;
+  }
+  if (/(401|unauthoriz|invalid.*key|invalid.*sid|auth)/.test(combined)) {
+    return `${label} API authentication issue detected. Please check API credentials.`;
+  }
+  if (/(402|403|limit|credit|balance|quota|exhaust|insufficient|exceeded|payment)/.test(combined)) {
+    return `${label} API credit or limit reached. Please check provider credits.`;
+  }
+  return `${label} API alert detected. Please check provider status.`;
+}
+
 class ProviderAlertService {
   private alerts = new Map<ProviderName, ProviderAlert>();
 
@@ -71,18 +98,20 @@ class ProviderAlertService {
       }
     }
 
+    const publicMessage = sanitizeAlertMessage(params.provider, severity, params.code, params.message);
+
     const alert: ProviderAlert = {
       provider: params.provider,
       severity,
       code: params.code,
-      message: params.message,
+      message: publicMessage,
       autoPausedCount,
       detectedAt: existing?.detectedAt || nowIso,
       lastSeenAt: nowIso,
     };
 
     this.alerts.set(params.provider, alert);
-    logger.warn({ alert }, `🚨 Provider alert active: [${params.provider}] ${params.message}`);
+    logger.warn({ alert, rawMessage: params.message }, `🚨 Provider alert active: [${params.provider}] ${params.message}`);
     return alert;
   }
 
@@ -117,16 +146,14 @@ class ProviderAlertService {
 
       const limit = typeof data.limit === 'number' ? data.limit : null;
       const remaining = typeof data.limit_remaining === 'number' ? data.limit_remaining : null;
-      const usage = typeof data.usage === 'number' ? data.usage : null;
 
       if (limit !== null && remaining !== null) {
         if (remaining <= 0) {
-          const usedStr = usage !== null ? `$${usage.toFixed(2)}` : `$${limit.toFixed(2)}`;
           await this.reportAlert({
             provider: 'openrouter',
             severity: 'critical',
             code: 'KEY_LIMIT_EXCEEDED',
-            message: `OpenRouter API key limit exceeded (${usedStr} of $${limit.toFixed(2)} used). Top up or update OPENROUTER_API_KEY.`,
+            message: 'OpenRouter API key limit exceeded. Please top up or update credits.',
             autoPause: true,
           });
           return;
@@ -136,7 +163,7 @@ class ProviderAlertService {
             provider: 'openrouter',
             severity: 'warning',
             code: 'KEY_LIMIT_LOW',
-            message: `OpenRouter credits low: $${remaining.toFixed(2)} remaining of $${limit.toFixed(2)} limit.`,
+            message: 'OpenRouter credits are running low. Please top up credits.',
             autoPause: false,
           });
           return;
@@ -164,7 +191,7 @@ class ProviderAlertService {
                 provider: 'openrouter',
                 severity: 'critical',
                 code: 'ACCOUNT_CREDITS_EXHAUSTED',
-                message: `OpenRouter account credits exhausted ($${Math.max(0, walletRemaining).toFixed(4)} remaining). Add credits at openrouter.ai/settings/credits.`,
+                message: 'OpenRouter account credits exhausted. Please add more credits.',
                 autoPause: true,
               });
               return;
@@ -174,7 +201,7 @@ class ProviderAlertService {
                 provider: 'openrouter',
                 severity: 'warning',
                 code: 'ACCOUNT_CREDITS_LOW',
-                message: `OpenRouter account credits low: $${walletRemaining.toFixed(2)} remaining.`,
+                message: 'OpenRouter account credits are running low. Please add more credits.',
                 autoPause: false,
               });
               return;

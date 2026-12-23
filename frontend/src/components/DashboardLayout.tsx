@@ -597,7 +597,22 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                       <span style={{ fontWeight: 700, textTransform: 'uppercase', marginRight: 8, color: isCritical ? '#FCA5A5' : '#FDE68A' }}>
                         {alert.provider}
                       </span>
-                      <span>{alert.message}</span>
+                      <span>
+                        {(() => {
+                          const label = alert.provider.charAt(0).toUpperCase() + alert.provider.slice(1);
+                          const combined = `${alert.code || ''} ${alert.message || ''}`.toLowerCase();
+                          if (!isCritical || combined.includes('low')) {
+                            return `${label} credits are running low. Please top up credits.`;
+                          }
+                          if (/(401|unauthoriz|invalid.*key|invalid.*sid|auth)/.test(combined)) {
+                            return `${label} API authentication issue detected. Please check API credentials.`;
+                          }
+                          if (/(402|403|limit|credit|balance|quota|exhaust|insufficient|exceeded|payment)/.test(combined)) {
+                            return `${label} API credit or limit reached. Please check provider credits.`;
+                          }
+                          return `${label} API alert detected. Please check provider status.`;
+                        })()}
+                      </span>
                       {alert.autoPausedCount > 0 && (
                         <span style={{ marginLeft: 8, fontSize: '0.76rem', padding: '2px 8px', borderRadius: 999, background: 'rgba(239, 68, 68, 0.25)', color: '#FECACA', fontWeight: 600 }}>
                           {alert.autoPausedCount} running campaign{alert.autoPausedCount > 1 ? 's' : ''} auto-paused
